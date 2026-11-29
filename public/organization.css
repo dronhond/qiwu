@@ -1,0 +1,78 @@
+.org-gate { display:grid; min-height:100vh; min-height:100dvh; padding:clamp(16px,4vw,48px); align-content:center; justify-items:center; background:radial-gradient(ellipse at 12% 14%,#ece5f4,transparent 52%),#f7f7fa; }
+.org-auth { width:min(100%,28rem); padding:clamp(22px,5vw,40px); border:1px solid #e4dfea; border-radius:18px; background:white; box-shadow:0 12px 48px #3020400b; }
+.org-auth-brand { display:flex; align-items:center; gap:.75rem; margin-bottom:2rem; }
+.org-monogram { display:grid; place-items:center; width:2.6rem; height:2.6rem; border-radius:.7rem; font-size:1.35rem; font-weight:700; color:#eee7fb; background:#4c3a61; }
+.org-auth-brand strong,.org-auth-brand small { display:block; }
+.org-auth-brand small { color:var(--subtle); }
+.org-auth h1,.org-panel h2 { margin:0 0 .6rem; }
+.org-auth h1 { font-size:1.65rem; }
+.org-panel h2 { font-size:1.1rem; }
+.org-subtitle,.org-hint,.org-panel [data-count] { color:var(--subtle); font-size:.9rem; line-height:1.6; margin:0 0 1rem; }
+.org-form { display:grid; gap:1rem; }
+.org-field { display:grid; gap:.4rem; font-size:.9rem; font-weight:575; }
+.org-field input,.org-field select { min-width:0; width:100%; border:1px solid #d8d4de; border-radius:7px; padding:.6rem .75rem; color:var(--ink); background:#fff; font-size:1rem; font-weight:400; }
+.org-switch { margin-top:1.1rem; border:0; background:none; color:var(--accent); padding:.25rem 0; }
+.org-login-tabs { display:flex; align-items:center; gap:3px; padding:3px; margin:0 0 1.1rem; border-radius:8px; background:#f1eff5; }
+.org-login-tabs button { flex:1; padding:.57rem .25rem; border-radius:6px; font-size:.89rem; color:var(--subtle); }
+.org-login-tabs button[aria-pressed=true] { color:var(--accent); background:white; box-shadow:0 1px 4px #39244517; font-weight:650; }
+.org-otp-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.55rem; }
+.org-otp-row button { min-height:40px; padding:.55rem .7rem; white-space:nowrap; }
+.org-email-message { margin:0; color:var(--subtle); font-size:.85rem; line-height:1.6; }
+.org-email-message:empty { display:none; }
+.org-email-bound { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; margin:.8rem 0; }
+.org-email-bound strong { overflow-wrap:anywhere; }
+.org-email-bound span { color:#35684a; font-size:.8rem; }
+[data-org-notice] { margin:0; color:#674d75; overflow-wrap:anywhere; font-size:.9rem; }
+[data-org-notice]:empty { display:none; }
+.org-panel { min-width:0; padding:clamp(16px,2.2vw,28px); }
+.org-panel + .org-panel[data-editor] { margin-top:1rem; }
+.org-account-grid,.workspace-shortcuts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:1rem; }
+.org-account-grid { align-items:start; }
+.org-account-grid .org-form { margin-top:1rem; }
+.workspace-shortcuts:not(:empty) { margin:1rem 0; }
+.workspace-shortcuts button { display:flex; gap:.5rem; align-items:center; justify-content:flex-start; padding:.85rem 1rem; border:1px solid var(--line); border-radius:.7rem; background:white; font-weight:600; }
+.workspace-shortcuts .icon { color:var(--accent); }
+.org-check,.org-perms label { display:inline-flex; gap:.45rem; align-items:center; font-size:.95rem; }
+.org-perms { display:flex; flex-wrap:wrap; gap:.7rem 1.3rem; border:1px solid var(--line); border-radius:8px; padding:1rem; }
+.org-perms legend { font-size:.9rem; }
+.org-perms:disabled { opacity:.6; }
+.org-form input[type=checkbox] { accent-color:var(--accent); }
+.org-remember { display:flex; align-items:center; gap:.55rem; width:fit-content; min-height:2rem; font-size:.93rem; cursor:pointer; }
+.org-remember input { width:1rem; height:1rem; margin:0; }
+.org-form .org-hint { margin:0; }
+.org-member { display:grid; grid-template-columns:minmax(0,1fr) 5rem 5rem auto; align-items:center; gap:1rem; padding:.85rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.org-member small { display:block; margin-top:.2rem; color:var(--subtle); }
+.org-status { font-size:.83rem; }
+.org-status[data-status=pending] { color:#805817; }
+.org-status[data-status=disabled] { color:#886868; }
+.role-switch strong,.role-switch small { max-width:9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#demo-indicator { color:var(--subtle); }
+.org-actions-grid,.org-rules { margin:1rem 0; }
+.org-onboard { margin:0 0 1rem; line-height:1.6; color:var(--subtle); }
+.org-tenant { display:flex; align-items:center; gap:1rem; padding:.85rem 0; border-top:1px solid var(--line); }
+.org-tenant > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.org-tenant small { display:block; margin-top:.2rem; color:var(--subtle); }
+.org-tenant code,.org-rules code { font-family:ui-monospace,monospace; letter-spacing:.03em; }
+.org-tenant .org-status { white-space:nowrap; }
+.org-rules form { max-width:35rem; }
+.org-invite-tools,.org-invite-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.org-invite-tools { margin:.8rem 0 1.25rem; }
+.org-invite-output { flex-basis:100%; min-width:0; max-width:35rem; overflow-wrap:anywhere; }
+.org-invite-output .org-invite-actions { margin-top:.4rem; color:var(--subtle); }
+.org-invite-card { width:100%; min-width:0; max-width:36rem; overflow-wrap:anywhere; }
+.org-invite-card h1 { margin:0 0 .65rem; font-size:clamp(1.25rem,4vw,1.65rem); line-height:1.4; }
+.org-invite-card p { margin:0 0 1rem; line-height:1.65; }
+.org-invite-card form:not([hidden]) + .org-invite-actions { margin-top:1rem; }
+#brand-workspace { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.brand > div { min-width:0; }
+.breadcrumb { min-width:0; }
+#workspace-name { display:inline-block; max-width:clamp(3.5rem,20vw,14rem); text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.breadcrumb b { white-space:nowrap; }
+@media(max-width:620px) {
+  .org-tenant { flex-wrap:wrap; gap:.4rem .6rem; }
+  .org-tenant > div { flex:1 1 55%; }
+  .org-member { grid-template-columns:minmax(0,1fr) auto; gap:.3rem .8rem; }
+  .org-member > div { grid-column:1; grid-row:1 / 3; }
+  .org-member > button { grid-column:2; }
+  .org-member > span { font-size:.8rem; }
+}

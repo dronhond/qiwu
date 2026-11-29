@@ -1,0 +1,9 @@
+# Import inside the existing HTTPS site. Keep its other handlers in a fallback handle block.
+handle /qiwu {
+    redir * /qiwu/ 308
+}
+handle_path /qiwu/* {
+    reverse_proxy 127.0.0.1:4180 {
+        header_up X-Qiwu-Client {http.request.remote.host}
+    }
+}

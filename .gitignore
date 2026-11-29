@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.dev.vars*
+dist/
+.local-storage/
+node_modules/
+outputs/
+.sites-runtime/

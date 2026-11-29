@@ -1,0 +1,46 @@
+.drive-page { min-width: 0; }
+.drive-message:not(:empty), .drive-form-error:not(:empty) {
+  margin: 0 0 1rem; color: var(--subtle); font-size: .9rem; line-height: 1.6; overflow-wrap: anywhere;
+}
+.drive-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); gap: 16px;
+}
+.drive-card { min-width: 0; display: flex; flex-direction: column; padding: 19px 20px 0; }
+.drive-card header { display: flex; align-items: flex-start; gap: 12px; }
+.drive-card header > div { min-width: 0; }
+.drive-mark {
+  display: grid; place-items: center; flex: 0 0 36px; height: 36px;
+  border-radius: 8px; background: #eee8f5; color: #77599a;
+}
+.drive-card h2, .drive-editor h2 { font-size: 1.05rem; line-height: 1.5; font-weight: 650; }
+.drive-card h2, .drive-service, .drive-note { overflow-wrap: anywhere; }
+.drive-service { color: var(--subtle); font-size: .76rem; margin-bottom: 2px; }
+.drive-note { margin: 13px 0 0; font-size: .89rem; line-height: 1.65; white-space: pre-wrap; }
+.drive-code {
+  display: flex; align-items: center; flex-wrap: wrap; column-gap: 7px; margin: 11px 0 0;
+  color: var(--subtle); font-size: .8rem;
+}
+.drive-code code { max-width: 100%; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; color: var(--ink); }
+.drive-code button { min-height: 36px; color: var(--accent); font-size: .8rem; }
+.drive-card footer {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px;
+  margin-top: auto; padding: 14px 0 5px;
+}
+.drive-open { display: inline-flex; align-items: center; gap: 3px; min-height: 42px; color: var(--accent); text-decoration: none; font-size: .89rem; font-weight: 600; }
+.drive-open:hover { text-decoration: underline; text-underline-offset: .2em; }
+.drive-open .icon { width: 13px; height: 13px; }
+.drive-card footer button { min-height: 42px; padding: 0 6px; font-size: .83rem; color: var(--subtle); }
+.drive-card footer button:hover { color: var(--accent); }
+.drive-editor { max-width: 42rem; padding: clamp(16px, 3vw, 28px); }
+.drive-editor form { margin-top: 1rem; }
+.drive-editor fieldset { min-width: 0; display: grid; gap: 1rem; margin: 0; padding: 0; border: 0; }
+.drive-editor label { min-width: 0; display: grid; gap: .42rem; font-size: .9rem; font-weight: 600; }
+.drive-editor input, .drive-editor select, .drive-editor textarea {
+  min-width: 0; width: 100%; border: 1px solid #d8d4de; border-radius: 7px; background: white;
+  color: var(--ink); padding: .65rem .75rem; font-size: 1rem; font-weight: 400;
+}
+.drive-editor textarea { resize: vertical; }
+.drive-field-pair { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.drive-form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.drive-form-error:empty { display: none; }
+.drive-form-error:not(:empty) { margin: 0; }

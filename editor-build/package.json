@@ -1,0 +1,13 @@
+{
+  "name": "qiwu-word-editor-build",
+  "private": true,
+  "type": "module",
+  "scripts": {"build": "node build.mjs"},
+  "dependencies": {
+    "@docx-editor.dev/core": "2.41.1",
+    "@docx-editor.dev/react": "2.41.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {"esbuild": "^0.25.12"}
+}

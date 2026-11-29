@@ -1,0 +1,18 @@
+.native-folders { min-width:0; padding:0 0 8px; }
+.folder-path,.folder-tools,.folder-dialog-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.folder-path button,.folder-tools button,.folder-list button { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:left; }
+.folder-path { color:var(--subtle); font-size:.8rem; margin:4px 0 8px; }
+.folder-path button { padding:4px 2px; color:var(--accent); }
+.folder-path button[aria-current] { color:var(--ink); font-weight:650; }
+.folder-tools button { padding:5px 7px; background:#f1edf5; color:#654e77; border-radius:5px; font-size:.77rem; }
+.folder-list button { display:flex; gap:.5rem; align-items:center; width:100%; padding:9px 4px; }
+.folder-list button:hover { background:#eee9f4; }
+.folder-list .icon { flex:none; color:#80649e; width:17px; height:17px; }
+.folder-message:empty,.folder-dialog [role=status]:empty { display:none; }
+.folder-message,.folder-dialog [role=status] { font-size:.83rem; color:#715479; margin:6px 0; }
+.folder-dialog { width:min(26rem,calc(100% - 28px)); border:1px solid var(--line); border-radius:12px; padding:22px; color:var(--ink); background:#fff; }
+.folder-dialog::backdrop { background:#231d345b; }
+.folder-dialog form,.folder-dialog label { display:grid; gap:10px; }
+.folder-dialog h2,.folder-dialog p { margin:0; overflow-wrap:anywhere; }
+.folder-dialog input,.folder-dialog select { width:100%; min-width:0; padding:8px; border:1px solid var(--line); border-radius:6px; }
+.folder-dialog-actions { justify-content:flex-end; margin-top:8px; }

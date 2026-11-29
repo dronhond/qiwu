@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#262235">
+  <meta name="description" content="栖物团队工作台，按组织管理项目文件、代码仓库、云文档和成员。">
+  <title>栖物 Qiwu</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23262235'/%3E%3Cpath d='m6 15 14-7 14 7-14 7z' fill='%23e0d3fc'/%3E%3Cpath d='m6 20 4-2 10 5 10-5 4 2-14 7z' fill='%23c3a7fc'/%3E%3Cpath d='m6 26 4-2 10 5 10-5 4 2-14 7z' fill='%239b84d6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./views.css">
+  <link rel="stylesheet" href="./details.css">
+  <link rel="stylesheet" href="./connections.css">
+  <link rel="stylesheet" href="./documents.css">
+  <link rel="stylesheet" href="./workspace-documents.css">
+  <link rel="stylesheet" href="./feishu-documents.css">
+  <link rel="stylesheet" href="./document-folders.css">
+  <link rel="stylesheet" href="./drives.css">
+  <link rel="stylesheet" href="./organization.css">
+  <link rel="stylesheet" href="./projects.css">
+  <link rel="stylesheet" href="./chat.css">
+  <link rel="stylesheet" href="./motion.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbol-bank" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-14-4 18"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2.1 2.4H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M3.5 8h16m-4-4 4 4-4 4M20.5 16h-16m4-4-4 4 4 4"/></symbol>
+    <symbol id="i-roles" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 20v-2a6.2 6.2 0 0 1 12.4 0v2M15.5 5.1a3 3 0 0 1 0 5.8M17.5 14a4.8 4.8 0 0 1 3.7 4.7V20"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10.3 3-.6 2.1-1.3.8-2.1-.5-1.8 3 1.5 1.6v2l-1.5 1.6 1.8 3 2.1-.5 1.3.8.6 2.1h3.4l.6-2.1 1.4-.8 2.1.5 1.7-3-1.4-1.6v-2l1.4-1.6-1.7-3-2.1.5-1.4-.8-.6-2.1z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.4a5 5 0 0 1-.6-9.9A6.2 6.2 0 0 1 18.5 9a4.8 4.8 0 0 1-.4 9.4z"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5v-11m-4 4 4-4 4 4M4.5 14v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V14"/></symbol>
+    <symbol id="i-cloud-upload" viewBox="0 0 24 24"><path d="M6.4 16.8a4.7 4.7 0 0 1-.6-9.2 6.4 6.4 0 0 1 12.2.5 4.4 4.4 0 0 1 .2 8.7M12 20.4V11m-3.6 3.6L12 11l3.6 3.6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.5 2.2"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.7" rx="7.7" ry="3.2"/><path d="M4.3 5.7v6c0 4.2 15.4 4.2 15.4 0v-6M4.3 11.7v6c0 4.2 15.4 4.2 15.4 0v-6"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M20.5 12c-1.1 2.2-4 1.1-5.4 2.3-2 1.7 1.5 4.4-.8 5.8-2.3 1.4-6.4.3-8.7-1.9C0 12.8 3.5 3 11.7 3c5.2 0 10.8 4.9 8.8 9z"/><circle cx="7.8" cy="11" r=".7"/><circle cx="11.1" cy="7.7" r=".7"/><circle cx="15.9" cy="8.6" r=".7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.4"/><path d="m15.3 15.3 4.7 4.7"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3.5 7h8m4 0h5m-17 10h3m4 0h10"/><circle cx="13.5" cy="7" r="2"/><circle cx="8.5" cy="17" r="2"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3H6a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-1.5V9z"/><path d="M13.5 3v6h6"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="17" rx="3"/><circle cx="8.5" cy="8.8" r="1.6"/><path d="m3.8 17 5-5 3.7 3.8 3.9-4.4 4.6 4.8"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m2.5 8 9.5-5.2L21.5 8l-9.5 5.2zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="m3.7 7 8.3-4.3L20.3 7v10L12 21.4 3.7 17zM3.9 7.2l8.1 4.4 8.1-4.4M12 11.6v9.7"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M4 16.5V20h16v-3.5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6.5h17M8.5 6.5V4h7v2.5M6 6.5 7 21h10l1-14.5M10 10v7M14 10v7"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 4v5h-5M4 20v-5h5M19.5 9a8 8 0 0 0-13.7-3M4.5 15a8 8 0 0 0 13.7 3"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.3"/><path d="M7.5 3v4m9-4v4m-13 3h17"/></symbol>
+    <symbol id="i-panels" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/></symbol>
+    <symbol id="i-project" viewBox="0 0 24 24"><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><rect x="2.5" y="6" width="19" height="14.5" rx="2"/><path d="M2.5 11.5c4.8 2.2 14.2 2.2 19 0M10.5 12.8v2h3v-2"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5.5 3v-3A2 2 0 0 1 3 15.5v-9a2 2 0 0 1 2-2zM7.5 9h9m-9 4h6"/></symbol>
+    <symbol id="i-sidebar-toggle" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/><path class="sidebar-arrow" d="m16.5 9-3 3 3 3"/></symbol>
+  </svg>
+
+  <section id="org-gate" class="org-gate" aria-label="组织账号"><p role="status">正在读取账号…</p></section>
+  <div id="authenticated-workspace" hidden>
+  <a class="skip-link" href="#main-content">跳至工作区</a>
+  <button id="nav-scrim" data-action="close-menu" class="nav-scrim" aria-label="关闭导航" tabindex="-1"></button>
+  <aside class="sidebar" id="app-sidebar" aria-label="工作区导航">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 42 42" fill="none" aria-hidden="true"><path d="m2 12 18.5-9L39 12l-18.5 9z" fill="#f7f3ff"/><path d="m2 18.5 4.3-2.1 14.2 6.9 14.2-6.9 4.3 2.1-18.5 9z" fill="#d0b9fc"/><path d="m2 25 4.3-2.1 14.2 6.9 14.2-6.9L39 25l-18.5 9z" fill="#b09bcf"/></svg>
+      <div><strong>栖物 <span>Qiwu</span></strong><small id="brand-workspace">团队工作台</small></div>
+      <button type="button" class="nav-close icon-button" data-action="close-menu" aria-label="关闭导航"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <nav>
+      <p class="nav-label">工作空间</p>
+      <button type="button" data-view="dashboard" class="nav-link is-active" aria-current="page"><svg class="icon"><use href="#i-grid"/></svg><span>工作台</span></button>
+      <button type="button" data-view="projects" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-project"/></svg><span>项目管理</span></button>
+      <button type="button" data-view="chat" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>团队聊天</span></button>
+      <button type="button" data-view="library" class="nav-link"><svg class="icon"><use href="#i-folder"/></svg><span>文件库</span></button>
+      <button type="button" data-view="drives" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-cloud"/></svg><span>团队网盘</span></button>
+      <button type="button" data-view="transfers" class="nav-link"><svg class="icon"><use href="#i-transfer"/></svg><span>传输记录</span></button>
+      <button type="button" data-view="repositories" class="nav-link"><svg class="icon"><use href="#i-code"/></svg><span>代码仓库</span></button>
+      <button type="button" data-view="documents" class="nav-link"><svg class="icon"><use href="#i-file"/></svg><span>云文档</span></button>
+      <p class="nav-label next">组织与账号</p>
+      <button type="button" data-view="members" class="nav-link"><svg class="icon"><use href="#i-roles"/></svg><span>组织成员</span></button>
+      <button type="button" data-view="settings" class="nav-link"><svg class="icon"><use href="#i-settings"/></svg><span>存储设置</span></button>
+    </nav>
+    <div id="workspace-switcher" class="workspace-switcher" hidden>
+      <button type="button" id="workspace-switcher-toggle" class="workspace-toggle" aria-label="切换组织" aria-haspopup="menu" aria-controls="workspace-switcher-menu" aria-expanded="false">
+        <svg class="icon" aria-hidden="true"><use href="#i-panels"/></svg>
+        <span class="workspace-toggle-copy"><small>当前组织</small><strong id="workspace-switcher-name">选择组织</strong></span>
+        <svg class="icon workspace-caret" aria-hidden="true"><use href="#i-down"/></svg>
+      </button>
+      <div id="workspace-switcher-menu" class="workspace-menu" role="menu" aria-label="切换组织" hidden>
+        <div class="workspace-menu-caption" aria-hidden="true">切换组织</div>
+        <div id="workspace-switcher-options" class="workspace-options" role="group" aria-label="已加入的组织"></div>
+        <p id="workspace-switcher-error" class="workspace-error" role="alert" hidden></p>
+        <button type="button" id="workspace-switcher-manage" class="workspace-manage" role="menuitem" tabindex="-1">
+          <svg class="icon" aria-hidden="true"><use href="#i-roles"/></svg>创建、加入或管理组织
+        </button>
+      </div>
+    </div>
+    <button type="button" class="role-switch" data-view="account" aria-label="我的账号" aria-describedby="sidebar-presence" title="我的账号"><span class="role-icon"><svg class="icon"><use href="#i-roles"/></svg></span><span><small class="sidebar-role"><span id="sidebar-position">我的账号</span><span class="member-presence" id="sidebar-presence" hidden></span></small><strong id="sidebar-name"></strong></span><svg class="icon role-chevron"><use href="#i-chevron"/></svg></button>
+  </aside>
+  <div class="app-shell">
+    <header class="topbar">
+      <button type="button" data-action="menu" class="mobile-menu icon-button" aria-label="打开导航" aria-controls="app-sidebar" aria-expanded="false"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <button type="button" id="sidebar-toggle" class="icon-button" aria-label="折叠侧边栏" title="折叠侧边栏" aria-expanded="true" aria-controls="app-sidebar"><svg class="icon" aria-hidden="true"><use href="#i-sidebar-toggle"/></svg></button>
+      <div class="breadcrumb"><span id="workspace-name">栖物</span><span class="breadcrumb-slash">/</span><b id="breadcrumb-current">工作台</b></div>
+      <div class="topbar-right"><time id="current-date"></time><small id="demo-indicator" hidden>本机试用</small><button type="button" data-view="account" aria-label="我的账号" title="我的账号" class="avatar"></button></div>
+    </header>
+    <main id="main-content" tabindex="-1">
+      <div id="dashboard">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-art" aria-hidden="true"><img src="./hero.webp" alt="" fetchpriority="high"></div>
+          <div class="hero-copy">
+            <h1 id="hero-title">工作台</h1><p>在这里管理项目文件、代码和文档。</p>
+          </div>
+        </section>
+        <div id="workspace-shortcuts" class="workspace-shortcuts"></div>
+        <section class="panel org-panel" id="drive-home" hidden>
+          <h2>团队网盘</h2><p class="org-subtitle">在这里找到团队共享的文件和文件夹。上传与下载由对应网盘处理。</p>
+          <button type="button" class="primary-button" data-view="drives">打开团队网盘</button>
+        </section>
+        <div class="overview-row">
+          <section class="panel upload-panel" aria-labelledby="upload-title">
+            <div class="panel-head"><h2 id="upload-title"><svg class="icon"><use href="#i-cloud-upload"/></svg>快速上传</h2><button type="button" data-view="transfers" class="text-button">传输记录<svg class="icon small"><use href="#i-chevron"/></svg></button></div>
+            <div id="dropzone" class="dropzone">
+              <span class="upload-glyph"><svg class="icon"><use href="#i-cloud-upload"/></svg></span>
+              <strong>将文件拖到这里</strong><p id="upload-caption">支持批量上传，也可以从设备中选择文件</p>
+              <button type="button" class="primary-button" data-action="upload"><svg class="icon"><use href="#i-upload"/></svg>选择文件</button>
+            </div>
+          </section>
+          <section class="panel storage-panel" aria-labelledby="storage-title">
+            <div class="panel-head"><h2 id="storage-title"><svg class="icon"><use href="#i-database"/></svg>存储概览</h2><button type="button" data-view="settings" class="icon-button" aria-label="存储设置" title="存储设置"><svg class="icon"><use href="#i-settings"/></svg></button></div>
+            <div class="storage-visual"><div class="donut" id="storage-donut"><div><strong id="storage-total">—</strong><small>个文件</small></div></div>
+              <ul class="legend"><li><i class="source-dot"></i>源文件<b id="legend-source">—</b></li><li><i class="image-dot"></i>图像<b id="legend-images">—</b></li><li><i class="other-dot"></i>其他<b id="legend-other">—</b></li></ul>
+            </div>
+            <div class="storage-foot"><span><span class="storage-key">已用空间</span> <strong id="storage-size">—</strong></span><span id="storage-provider">正在读取</span></div>
+          </section>
+        </div>
+        <section class="panel recent-panel" aria-labelledby="recent-title">
+          <div class="panel-head recent-head"><h2 id="recent-title"><svg class="icon"><use href="#i-clock"/></svg>最近文件</h2>
+            <div class="recent-tools"><label class="search-field"><svg class="icon"><use href="#i-search"/></svg><input id="recent-search" type="search" placeholder="搜索文件" aria-label="搜索最近文件"></label><button type="button" class="filter-button" data-action="filter" title="筛选文件"><svg class="icon"><use href="#i-filter"/></svg><span>筛选</span></button><button type="button" data-view="library" class="text-button view-all">查看全部<svg class="icon small"><use href="#i-chevron"/></svg></button></div>
+          </div>
+          <div class="table-wrap"><table class="file-table"><thead><tr><th>文件名称</th><th>类型</th><th>大小</th><th>更新时间</th><th aria-label="文件操作"></th></tr></thead><tbody id="recent-body"></tbody></table></div>
+        </section>
+      </div>
+      <section id="workspace-view" hidden></section>
+    </main>
+  </div>
+  <input type="file" id="file-input" multiple hidden>
+  <dialog id="app-dialog" aria-labelledby="dialog-title"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="dialog-body"></div></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Dedicated HTTPS hostname. Set QIWU_DOMAIN in Caddy's service environment.
+{$QIWU_DOMAIN} {
+    encode gzip
+    reverse_proxy 127.0.0.1:4180 {
+        header_up X-Qiwu-Client {http.request.remote.host}
+    }
+}

@@ -1,0 +1,48 @@
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-page, #dashboard:not([hidden]), .org-auth {
+    animation: qiwu-page-enter 190ms cubic-bezier(.2,.75,.25,1);
+  }
+  #app-dialog[open] {
+    animation: qiwu-dialog-enter 170ms cubic-bezier(.18,.8,.28,1);
+  }
+  #app-dialog[open]::backdrop {
+    animation: qiwu-fade-in 150ms ease-out;
+  }
+  #toast.show {
+    animation: qiwu-toast-enter 170ms ease-out;
+  }
+  .dropzone .upload-glyph {
+    transition: transform 190ms cubic-bezier(.2,.8,.25,1), background-color 160ms;
+  }
+  .dropzone.dragging .upload-glyph {
+    transform: translateY(-4px) scale(1.08);
+    background-color: #e4d6f5;
+  }
+  .workspace-shortcuts button .icon {
+    transition: transform 160ms ease;
+  }
+  .workspace-shortcuts button:focus-visible .icon {
+    transform: translateY(-2px);
+  }
+  @media (hover: hover) {
+    .workspace-shortcuts button:hover .icon {
+      transform: translateY(-2px);
+    }
+  }
+}
+@keyframes qiwu-page-enter {
+  from { opacity: .45; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes qiwu-dialog-enter {
+  from { opacity: 0; translate: 0 6px; scale: .985; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes qiwu-toast-enter {
+  from { opacity: 0; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes qiwu-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

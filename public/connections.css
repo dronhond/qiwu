@@ -1,0 +1,59 @@
+.repo-app .repo-tabs {padding-inline:22px}
+.repo-app .repo-tabs button {background:transparent;color:var(--subtle)}
+.repo-app .repo-tabs button[aria-pressed="true"] {color:var(--accent)}
+.repo-settings {padding:20px 22px}
+.repo-identity,.repo-line,.repo-bar,.repo-submit-row,.repo-path,.repo-path span {display:flex;align-items:center;gap:10px}
+.repo-identity {gap:13px}
+.repo-symbol {display:grid;place-items:center;width:42px;height:42px;background:#f0eaf7;color:var(--violet);border-radius:11px}
+.repo-symbol svg {width:21px;height:21px}
+.repo-identity strong,.repo-identity small {display:block;overflow-wrap:anywhere}
+.repo-identity small,.repo-help,.repo-submit-row small,.repo-feedback,.repo-editor-msg,.repo-config-msg {font-size:.875rem;line-height:1.6;color:var(--subtle)}
+.repo-identity small {margin-top:4px}
+.repo-config {border-top:1px solid var(--line);margin-top:17px;padding-top:15px}
+.repo-config summary {cursor:pointer;font-weight:650;color:var(--accent);font-size:.9375rem}
+.repo-config summary svg {width:16px;height:16px;margin:0 5px -2px 1px}
+.repo-config form,.repo-edit {display:grid;gap:14px;margin-top:17px}
+.repo-config label:not(.repo-check),.repo-edit label {display:grid;gap:6px;font-weight:600;font-size:.9rem}
+.repo-app input:not([type="checkbox"]),.repo-app textarea,.repo-bar select {width:100%;min-width:0;font:inherit;border:1px solid #d7cfde;background:#fff;color:#302a37;border-radius:7px;padding:9px 10px}
+.repo-help {margin:0}
+.repo-help a,.repo-bar a,.repo-empty a {color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.repo-check {display:flex;align-items:baseline;gap:8px;font-size:.9rem}
+.repo-check input {accent-color:var(--accent)}
+.repo-line,.repo-bar,.repo-submit-row,.repo-path {flex-wrap:wrap}
+.repo-work {margin-top:16px;overflow:hidden}
+.repo-bar {padding:16px 21px;border-bottom:1px solid var(--line)}
+.repo-bar label {display:flex;align-items:center;gap:8px;min-width:0;color:var(--subtle);font-size:.9rem}
+.repo-bar select {width:auto;max-width:200px;padding-block:5px}
+.repo-bar a {margin-right:auto;font-size:.875rem}
+.repo-bar button {font-size:.875rem}
+.repo-bar button svg {width:15px;height:15px}
+.repo-path {padding:15px 20px;background:#faf8fc;border-bottom:1px solid var(--line);font-size:.875rem}
+.repo-path b,.repo-path button {font-weight:600;overflow-wrap:anywhere}
+.repo-path span {min-width:0}
+.repo-path i {font-style:normal;color:#b8afc3}
+.repo-path button {padding:0;color:var(--accent);border:0;background:none}
+.repo-list {margin:0;padding:0;list-style:none}
+.repo-list li + li {border-top:1px solid var(--line)}
+.repo-list button {display:flex;align-items:center;gap:12px;color:inherit;min-width:0;background:#fff;border:0;text-align:left;width:100%;padding:12px 21px}
+.repo-list button:hover {background:#f9f7fc}
+.repo-list button span {flex:1;overflow-wrap:anywhere}
+.repo-list svg {width:18px;height:18px;flex:none;color:var(--accent)}
+.repo-list small {color:var(--subtle)}
+.repo-content>.repo-help {padding:12px 20px}
+.repo-edit {margin:0;padding:18px 20px}
+.repo-edit .repo-code {min-height:330px;resize:vertical;font:14px/1.65 Consolas,'Courier New',monospace;tab-size:4;color:#2d2938;background:#fbfafc;white-space:pre;overflow:auto}
+.repo-empty {display:grid;place-items:center;text-align:center;gap:10px;padding:34px 18px;color:var(--subtle)}
+.repo-empty svg {width:28px;height:28px;color:var(--violet)}
+.repo-empty p,.repo-editor-msg {margin:0}
+.repo-submit-row {justify-content:space-between}
+.repo-editor-msg:empty,.repo-feedback:empty,.repo-config-msg:empty {display:none}
+.repo-feedback {margin:12px 0;color:var(--accent)}
+.repo-feedback[data-error="true"] {color:#953c46}
+@media (max-width:600px) {
+  .repo-app .repo-settings,.repo-edit,.repo-bar,.repo-path {padding:14px}
+  .repo-config .repo-line {align-items:flex-start}
+  .repo-bar label {max-width:100%}
+  .repo-bar select {max-width:170px}
+  .repo-edit .repo-code {min-height:240px}
+  .repo-submit-row {flex-direction:column;align-items:stretch}
+}

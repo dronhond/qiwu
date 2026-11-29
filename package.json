@@ -1,0 +1,8 @@
+{
+  "name": "qiwu-studio-console",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server/local.mjs", "build": "node build.mjs", "start:gateway": "node server/gateway.mjs", "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=22" }
+}

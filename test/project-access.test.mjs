@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {localSettings} from '../server/local-settings.mjs';
+import {portal} from '../server/portal.mjs';
+import {freshEmail,mailFixture} from './email-fixture.mjs';
+
+test('the portal derives project rights from current membership, including after revocation and organization changes',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'qiwu-project-access-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const mailbox=mailFixture();
+  const env={...await localSettings(dir),...mailbox.config,QIWU_CLIENT_ADDRESS:'192.0.2.2'};
+  const origin='https://portal.test';
+  async function call(path,{body,cookie,org,method=body?'POST':'GET',headers={}}={}) {
+    const known={...headers,origin};
+    if(body)known['Content-Type']='application/json';
+    if(cookie)known.Cookie=cookie;
+    if(org)known['X-Qiwu-Organization']=org;
+    return portal(new Request(origin+'/api/'+path,{method,headers:known,body:body?JSON.stringify(body):undefined}),env);
+  }
+  async function register(name) {
+    const email=freshEmail();
+    const challenge=await call('org/email/code',{body:{email,purpose:'register'}});
+    assert.equal(challenge.status,200);
+    const {challengeId}=await challenge.json();
+    const res=await call('org/register',{body:{username:name,displayName:name,password:randomUUID(),
+      email,challengeId,code:mailbox.code(email)}});
+    assert.equal(res.status,201);
+    return {cookie:res.headers.get('set-cookie').split(';')[0],user:(await res.json()).user};
+  }
+  const owner=await register('music-lead'), musician=await register('composer');
+  assert.equal((await call('projects')).status,401);
+  assert.equal((await call('projects',{cookie:musician.cookie})).status,403);
+  const team=await call('org/organizations',{cookie:owner.cookie,body:{name:'音频制作',allowDirectJoin:true}});
+  const group=(await team.json()).user.activeOrganization;
+  const ownerSession={cookie:owner.cookie,org:group.id}, memberSession={cookie:musician.cookie,org:group.id};
+  const joined=await call('org/join',{cookie:musician.cookie,body:{code:group.code,position:'音乐'}});
+  assert.equal((await joined.json()).user.position,'音乐');
+  const proposal={requestId:randomUUID(),title:'主题音乐',assigneeId:owner.user.id};
+  const forged={'oai-authenticated-user-id':owner.user.id,'X-Qiwu-Project-Publish':'true'};
+  assert.equal((await call('projects',{...memberSession,headers:forged,body:proposal})).status,403);
+  async function grant(permissions) {
+    const update=await call('org/users/'+musician.user.id,{...ownerSession,method:'PATCH',body:{permissions}});
+    assert.equal(update.status,200);
+  }
+  await grant(['projects.publish']);
+  assert.equal((await call('files',memberSession)).status,403);
+  const memberList=await (await call('projects/assignees',memberSession)).json();
+  assert.deepEqual(memberList.members.map(m=>m.id).sort(),[owner.user.id,musician.user.id].sort());
+  for(const m of memberList.members)assert.deepEqual(Object.keys(m).sort(),['displayName','id','position']);
+  assert.equal((await call('projects/assignees?after='+[owner.user.id,musician.user.id].sort().at(-1),memberSession)).status,200);
+  const outsider=await register('artist');
+  assert.equal((await call('projects',{...memberSession,body:{...proposal,assigneeId:outsider.user.id}})).status,422);
+  const published=await call('projects',{...memberSession,body:proposal});
+  assert.equal(published.status,201);
+  let project=(await published.json()).project;
+  assert.equal(project.createdBy,musician.user.id);
+  assert.deepEqual(project.assignee,{id:owner.user.id,displayName:owner.user.displayName});
+  const path='projects/'+project.id;
+  const change={requestId:randomUUID(),version:project.version,assigneeId:musician.user.id};
+  project=(await (await call(path+'/assign',{...memberSession,body:change})).json()).project;
+  assert.equal(project.assignee.displayName,musician.user.displayName);
+  assert.deepEqual((await (await call('projects',ownerSession)).json()).projects[0].assignee,project.assignee);
+  assert.deepEqual(project.history.at(-1).assignee,project.assignee);
+  const retried=await call(path+'/assign',{...memberSession,body:change});
+  assert.equal((await retried.json()).project.version,project.version);
+  assert.equal((await call(path+'/assign',{...memberSession,body:{...change,assigneeId:owner.user.id}})).status,409);
+  assert.equal((await call('projects',{...memberSession,body:proposal})).status,201);
+  assert.equal((await call('projects',{...memberSession,body:{...proposal,assigneeId:musician.user.id}})).status,409);
+  await grant([]);
+  const clear={requestId:randomUUID(),version:project.version,assigneeId:null};
+  assert.equal((await call(path+'/assign',{...memberSession,body:clear})).status,403);
+  assert.equal((await call('projects/assignees',memberSession)).status,403);
+  assert.equal((await call('projects',{...memberSession,body:{...proposal,requestId:randomUUID()}})).status,403);
+  const submit=await call(path+'/submit',{...memberSession,body:{requestId:randomUUID(),version:project.version,note:'混音已完成'}});
+  assert.equal(submit.status,200);
+  const review=(await submit.json()).project;
+  const accept={requestId:randomUUID(),version:review.version,note:'验收完成'};
+  assert.equal((await call(path+'/accept',{...memberSession,body:accept})).status,403);
+  await grant(['projects.accept']);
+  assert.equal((await call(path+'/accept',{...memberSession,body:accept})).status,200);
+  assert.equal((await call(path+'/assign',{...memberSession,body:clear})).status,403);
+  const inactive=await call('org/users/'+musician.user.id,{...ownerSession,method:'PATCH',body:{status:'disabled'}});
+  assert.equal(inactive.status,200);
+  assert.deepEqual((await (await call('projects/assignees',ownerSession)).json()).members.map(m=>m.id),[owner.user.id]);
+  const accepted=(await (await call(path,ownerSession)).json()).project;
+  assert.equal(accepted.assignee.id,musician.user.id);
+  assert.equal((await call(path+'/assign',{...ownerSession,body:{...clear,version:accepted.version,assigneeId:musician.user.id}})).status,422);
+  const cleared=await call(path+'/assign',{...ownerSession,body:{...clear,version:accepted.version}});
+  const final=(await cleared.json()).project;
+  assert.equal(final.status,'accepted');
+  assert.equal(final.assignee,null);
+  assert.equal(final.history.at(-1).assignee,null);
+  assert.equal((await call('org/users/'+musician.user.id,{...ownerSession,method:'PATCH',body:{status:'active'}})).status,200);
+  const next=await call('org/organizations',{cookie:musician.cookie,body:{name:'独立组织'}});
+  const second=(await next.json()).user.activeOrganization;
+  assert.equal((await call(path,memberSession)).status,409);
+  assert.equal((await call(path,{cookie:musician.cookie,org:second.id})).status,404);
+});
