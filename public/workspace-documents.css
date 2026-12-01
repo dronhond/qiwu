@@ -5,6 +5,9 @@
 .native-nav-heading h2 { font-size: .91rem; }
 .native-nav-heading .icon { width: 16px; height: 16px; }
 .native-entries { display: grid; align-content: start; max-height: 62vh; overflow-y: auto; }
+.native-entry-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px; }
+.native-entry-move { padding:6px; min-height:36px; color:var(--accent); font-size:.78rem; border-radius:6px; }
+.native-entry-move:hover,.native-entry-move:focus-visible { background:#f3eff7; }
 .native-entry {
   min-width: 0; display: flex; align-items: center; gap: 7px; width: 100%; padding: 9px 7px; min-height: 44px;
   border-radius: 6px; color: var(--ink); text-align: left; font-size: .87rem;
@@ -18,7 +21,7 @@
 .native-list-empty { padding: 12px 4px; color: var(--subtle); font-size: .85rem; }
 .native-surface { min-width: 0; padding: clamp(16px, 2.4vw, 32px); }
 .native-surface:has([data-native-word]:not([hidden])) { padding: clamp(10px, 1.3vw, 20px); }
-.native-word-mount { position: relative; width: 100%; min-width: 0; min-height: 420px; height: 68vh; height: 68dvh; overflow: auto; }
+.native-word-mount { position: relative; width: 100%; min-width: 0; min-height: 420px; height: 68vh; height: 68dvh; overflow: auto; font-synthesis: style; }
 .native-docs [data-native-word] { min-width: 0; max-width: 100%; margin-top: 14px; }
 .native-docs [data-native-word-label] { color: var(--ink); font-weight: 600; }
 .native-title, .native-body-label { display: grid; gap: 7px; min-width: 0; color: var(--subtle); font-size: .8rem; font-weight: 600; }
@@ -35,6 +38,12 @@
   min-height: 14rem; padding: 12px 14px; resize: vertical; border: 1px solid #ddd9e4;
   border-radius: 8px; font-size: 1rem; font-weight: 400; line-height: 1.75; tab-size: 4;
 }
+.native-outline { margin-bottom:12px; border-block:1px solid var(--line); }
+.native-outline summary { width:fit-content; padding:9px 2px; color:var(--ink); font-size:.85rem; font-weight:600; cursor:pointer; }
+.native-outline nav { display:grid; max-height:12rem; overflow:auto; padding-bottom:6px; }
+.native-outline nav button { padding:6px 8px; padding-inline-start:calc(8px + min(var(--outline-level),8) * .72rem); text-align:left; overflow-wrap:anywhere; border-radius:5px; color:var(--ink); font-size:.85rem; }
+.native-outline nav button:hover,.native-outline nav button:focus-visible { background:#f3eff7; }
+.native-outline nav p { margin:3px 2px 8px; font-size:.8rem; color:var(--subtle); }
 .native-usage { display: flex; justify-content: flex-end; margin-top: 5px; }
 .native-over, .native-docs [data-native-conflict] { color: #9b4740; }
 .native-actions, .native-download, .native-docs [data-native-conflict] { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

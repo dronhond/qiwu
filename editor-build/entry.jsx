@@ -1,6 +1,7 @@
 import React, {useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {DocxEditor} from '@docx-editor.dev/react';
+import {goToHeading} from '@docx-editor.dev/core/editor';
 import {zhCN} from '@docx-editor.dev/i18n';
 import {setHarfBuzzWasmUrl} from '@docx-editor.dev/core/layout';
 import harfBuzzWasm from '@docx-editor.dev/core/harfbuzz.wasm';
@@ -39,7 +40,10 @@ export function startEditor(container,{bytes,onChange,onSave,onOpen}) {
       onReady={()=>{
         if(disposed || ready)return;
         clearTimeout(timer);ready=true;
-        resolve({destroy,async exportDocx(){
+        resolve({destroy,
+          getOutline:()=>ref.current.getEditor().getOutline(),
+          jumpToHeading:id=>goToHeading(ref.current.getEditor(),id),
+          async exportDocx(){
           const buffer=await ref.current?.save();
           if(!buffer?.byteLength)throw Error('文档正在打开，请稍后再保存。');
           return new Uint8Array(buffer);

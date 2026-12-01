@@ -2,6 +2,7 @@ import { orgFetch } from './org-context.js';
 import { downloadDocument, importDocument } from './document-files.js';
 import { wordSizeLimit, loadWordPackage, saveWordPackage, downloadWordPackage } from './word-storage.js';
 import { bindDocumentFolders } from './document-folders.js';
+import { bindDocumentOutline } from './document-outline.js';
 
 const byteLimit = 48 * 1024;
 const encoder = new TextEncoder();
@@ -38,7 +39,8 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     '<form data-native-form hidden><label class="native-title"><span>文档标题</span>' +
     '<input name="title" maxlength="100" required placeholder="输入标题" autocomplete="off"></label>' +
     '<div class="native-meta"><label>正文格式<select name="format"><option value="text">纯文本</option><option value="markdown">Markdown</option></select></label><span data-native-word-label hidden>Word 文档</span>' +
-    '<span data-native-state></span></div><label class="native-body-label">正文' +
+    '<span data-native-state></span></div><details class="native-outline" hidden><summary>文档大纲</summary><nav aria-label="文档大纲"></nav></details>' +
+    '<label class="native-body-label">正文' +
     '<textarea name="body" rows="14" placeholder="开始撰写…" spellcheck="true"></textarea></label>' +
     '<div class="native-usage"><span data-native-size></span></div>' +
     '<div data-native-conflict hidden><span>当前草稿已保留。</span>' + button('reload','读取最新版本') +
@@ -54,6 +56,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   const entries = $('.native-entries');
   const wordHost=$('[data-native-word]');
   let word=null;
+  const outline=bindDocumentOutline($('.native-outline'),body,format,()=>word);
   let draftRevision=0;
   let upload=null;
   const importField = $('[data-native-import]');
@@ -69,7 +72,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   let listGeneration = 0;
   let controlsLocked;
   let beforeUnloadBound = false;
-  const folders=bindDocumentFolders($('[data-native-folders]'),{user,mayLeave,onNavigate(){
+  const folders=bindDocumentFolders($('[data-native-folders]'),{user,mayLeave,onDocumentMoved,onNavigate(){
     ++listGeneration;
     clearEditor();
     notice.textContent='';
@@ -77,6 +80,21 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     drawList();update();
     void loadList();
   }});
+
+  function onDocumentMoved(id,to,name) {
+    ++listGeneration;
+    if(selected?.id===id){
+      // The catalog move does not change the document version or its draft.
+      folders.showFolder(to);
+      selected.folderId=to;
+      documents=[selected];cursor=null;
+    }else{
+      documents=documents.filter(doc=>doc.id!==id);
+    }
+    drawList();update();
+    toast?.('文档已移至「'+name+'」');
+    void loadList();
+  }
 
   function beforeUnload(event) {
     if (host.isConnected && !host.closest('[hidden]') && (dirty || busy)) {
@@ -142,7 +160,11 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       const stamp = new Date(doc.updatedAt);
       if (Number.isFinite(stamp.getTime())) row.querySelector('small').textContent = date.format(stamp);
       if (doc.id === selected?.id) row.setAttribute('aria-current','true');
-      fragment.append(row);
+      const move=document.createElement('button');
+      move.type='button';move.className='native-entry-move';move.dataset.nativeMove=doc.id;
+      move.textContent='移动';move.setAttribute('aria-label','移动文档「'+doc.title+'」');
+      const entry=document.createElement('div');
+      entry.className='native-entry-row';entry.append(row,move);fragment.append(entry);
     }
     if (!documents.length) {
       const empty = document.createElement('p');
@@ -173,6 +195,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     title.value = doc?.title ?? imported?.title ?? '';
     body.value = doc?.content ?? imported?.body ?? '';
     format.value = doc?.format || imported?.format || 'text';
+    outline.refresh();
     format.closest('label').hidden=!!word;
     body.closest('label').hidden=!!word;
     $('[data-native-word-label]').hidden=!word;
@@ -201,6 +224,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       api=await mountWordEditor(mount,{bytes,onChange(){
         if(!active || word?.mount!==mount)return;
         word.modified=true;draftRevision++;upload=null;
+        outline.refresh();
         if(!dirty){dirty=true;update();}
       }});
     }catch(error){
@@ -324,6 +348,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
 
   host.addEventListener('qiwu:beforeleave', event => { if (!mayLeave()) event.preventDefault(); });
   form.addEventListener('input', event => {
+    if(event.target===body || event.target===format)outline.refresh();
     if (event.target === title) title.setCustomValidity('');
     if (event.target === title || event.target === body || event.target === format) {
       dirty = true;
@@ -351,6 +376,11 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   host.addEventListener('click', async event => {
     const target = event.target.closest('button');
     if (!target || busy) return;
+    if(target.dataset.nativeMove){
+      const doc=documents.find(item=>item.id===target.dataset.nativeMove);
+      if(doc)await folders.moveDocument(doc);
+      return;
+    }
     const id = target.dataset.nativeId;
     if (id) {
       if (id !== selected?.id && mayLeave()) await open(id);
@@ -374,7 +404,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
         if (selected && mayLeave()) await open(selected.id);
         break;
       case 'save-copy': await save(true); break;
-      case 'move': if(selected)await folders.moveDocument(selected.id);break;
+      case 'move': if(selected)await folders.moveDocument(selected);break;
       case 'download':
         await run(async()=>{
           const name=title.value.trim()||'未命名文档';

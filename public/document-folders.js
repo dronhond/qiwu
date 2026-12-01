@@ -12,7 +12,7 @@ function action(label,actionName){
   const button=el('button',label);button.type='button';button.dataset.folderAction=actionName;
   return button;
 }
-export function bindDocumentFolders(host,{user,mayLeave,onNavigate}){
+export function bindDocumentFolders(host,{user,mayLeave,onNavigate,onDocumentMoved}){
   const key='qiwu.docs.folder.'+user.id+'.'+user.activeOrganization.id;
   let current=null,folders=[],generation=0;
   try{current=sessionStorage.getItem(key)||null;}catch{}
@@ -52,12 +52,13 @@ export function bindDocumentFolders(host,{user,mayLeave,onNavigate}){
     if(current && !folder(current))select(null);
     draw();message.textContent='';
   }
-  async function dialog(kind,docId){
+  async function dialog(kind,doc){
     if(root.querySelector('dialog[open]'))return;
     const source=current,item=folder(source);
     const titles={new:'新建文件夹',rename:'重命名文件夹',move:'移动文件夹',delete:'删除文件夹',document:'移动文档'};
     const dlg=el('dialog');dlg.className='folder-dialog';dlg.dataset.folderDialog='';
     const form=el('form');const heading=el('h2',titles[kind]);dlg.setAttribute('aria-label',titles[kind]);form.append(heading);
+    if(kind==='document')form.append(el('p',doc.title));
     let nameInput,destination;
     if(kind==='new'||kind==='rename'){
       const label=el('label','文件夹名称');nameInput=el('input');nameInput.name='name';nameInput.required=true;nameInput.maxLength=64;
@@ -67,13 +68,19 @@ export function bindDocumentFolders(host,{user,mayLeave,onNavigate}){
     else{
       const label=el('label','目标文件夹');
       destination=el('select');destination.name='parentId';
+      if(kind==='document'){
+        const prompt=el('option','请选择目标文件夹');
+        prompt.value='choose';prompt.disabled=true;destination.append(prompt);
+      }
       for(const target of [null,...folders.map(f=>f.id)]){
         const path=ancestors(target);
         if(kind==='move' && path.some(f=>f.id===source))continue;
+        if(kind==='document' && target===source)continue;
         const option=el('option',['全部文档',...path.map(f=>f.name)].join(' / '));
         option.value=target||'';destination.append(option);
       }
-      destination.value=(kind==='move'?item.parentId:source)||'';
+      if(kind==='document')destination.selectedIndex=0;
+      else destination.value=item.parentId||'';
       label.append(destination);form.append(label);
     }
     const feedback=el('p');feedback.setAttribute('role','status');form.append(feedback);
@@ -81,6 +88,14 @@ export function bindDocumentFolders(host,{user,mayLeave,onNavigate}){
     const cancel=action('取消','close'),submit=el('button',kind==='delete'?'确认删除':destination?'移动':'保存');
     cancel.className='secondary-button';submit.className=kind==='delete'?'danger-button':'primary-button';submit.type='submit';
     buttons.append(cancel,submit);form.append(buttons);dlg.append(form);root.append(dlg);dlg.showModal();
+    if(kind==='document'){
+      submit.disabled=true;
+      destination.onchange=()=>{submit.disabled=destination.selectedIndex<=0;};
+      if(destination.options.length===1){
+        destination.disabled=true;
+        feedback.textContent='请先在组织文档中新建目标文件夹。';
+      }
+    }
     if(nameInput){nameInput.focus();nameInput.select();}else destination?.focus();
     cancel.onclick=()=>dlg.close();dlg.onclose=()=>dlg.remove();
     let pending=false;
@@ -89,7 +104,9 @@ export function bindDocumentFolders(host,{user,mayLeave,onNavigate}){
     form.onsubmit=async event=>{
       event.preventDefault();
       if(pending || !form.reportValidity())return;
-      if((kind==='document'||kind==='delete') && !mayLeave())return;
+      if(kind==='document' && destination.selectedIndex<=0)return;
+      if(kind==='delete' && !mayLeave())return;
+      const targetFolder=destination?.value||null;
       pending=true;submit.disabled=cancel.disabled=true;
       try{
         let data;
@@ -97,13 +114,14 @@ export function bindDocumentFolders(host,{user,mayLeave,onNavigate}){
         if(kind==='rename')data=await request('/'+source,'PATCH',{version:item.version,name:nameInput.value});
         if(kind==='move')data=await request('/'+source,'PATCH',{version:item.version,parentId:destination.value||null});
         if(kind==='delete')data=await request('/'+source,'DELETE',{version:item.version});
-        if(kind==='document')data=await request('/move-document','POST',{documentId:docId,from:source,to:destination.value||null});
+        if(kind==='document')data=await request('/move-document','POST',{documentId:doc.id,from:source,to:targetFolder});
         if(!root.isConnected)return;
         ++generation;
         if(data.folders)folders=data.folders;
         if(kind==='delete')select(item.parentId);
-        dlg.close();draw();message.textContent=kind==='document'?'文档位置已保存。':'';
-        if(kind==='document'||kind==='delete')await onNavigate(current);
+        dlg.close();draw();message.textContent='';
+        if(kind==='document')onDocumentMoved(doc.id,targetFolder,folder(targetFolder)?.name||'全部文档');
+        if(kind==='delete')await onNavigate(current);
       }catch(error){feedback.textContent=error.message;}
       finally{pending=false;submit.disabled=cancel.disabled=false;}
     };
@@ -118,5 +136,6 @@ export function bindDocumentFolders(host,{user,mayLeave,onNavigate}){
     }else if(button.dataset.folderAction)void dialog(button.dataset.folderAction);
   });
   draw();
-  return {get folderId(){return current;},get revision(){return generation;},applyFolders,moveDocument:id=>dialog('document',id)};
+  return {get folderId(){return current;},get revision(){return generation;},applyFolders,
+    showFolder(id){select(id);draw();},moveDocument:doc=>dialog('document',doc)};
 }
