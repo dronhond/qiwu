@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {portal} from '../server/portal.mjs';
+import {localSettings} from '../server/local-settings.mjs';
+import {resolveDocAccessToken} from '../server/doc-oauth.mjs';
+import {freshEmail,mailFixture} from './email-fixture.mjs';
+
+test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation and revocation',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'qiwu-document-oauth-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const mailbox=mailFixture();
+  const env={...await localSettings(dir),...mailbox.config,QIWU_COOKIE_PATH:'/qiwu/',QIWU_CLIENT_ADDRESS:'192.0.2.2'};
+  const origin='https://workspace.example',issuer=origin+'/qiwu',resource=issuer+'/mcp';
+  const redirect='https://chatgpt.com/connector_platform_oauth_redirect';
+  const call=(path,opts)=>portal(new Request(origin+path,opts),env);
+  function post(path,data,headers={}){
+    return call(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
+  }
+  const metadata=await (await call('/.well-known/oauth-authorization-server/qiwu')).json();
+  assert.equal(metadata.issuer,issuer);
+  assert.equal(metadata.authorization_response_iss_parameter_supported,true);
+  const protectedResource=await (await call('/.well-known/oauth-protected-resource/qiwu/mcp')).json();
+  assert.deepEqual(protectedResource.authorization_servers,[issuer]);assert.equal(protectedResource.resource,resource);
+  for(const uri of [redirect+'?other=1','https://invalid.example/callback','https://chatgpt.com.evil.example/connector_platform_oauth_redirect']){
+    assert.equal((await post('/oauth/register',{redirect_uris:[uri]})).status,400);
+  }
+  const registered=await post('/oauth/register',{client_name:'Document test',redirect_uris:[redirect],token_endpoint_auth_method:'none'});
+  assert.equal(registered.status,201);
+  const {client_id}=await registered.json(),verifier=randomBytes(48).toString('base64url');
+  const authParams={response_type:'code',scope:'documents.read offline_access',code_challenge_method:'S256',
+    code_challenge:createHash('sha256').update(verifier).digest('base64url'),client_id,redirect_uri:redirect,resource,state:randomUUID()};
+  const authorize=(overrides={})=>call('/oauth/authorize?'+new URLSearchParams({...authParams,...overrides}));
+  assert.equal((await authorize({redirect_uri:redirect+'/'})).status,400);
+  const badResource=new URL((await authorize({resource:origin+'/other'})).headers.get('location'));
+  assert.equal(badResource.searchParams.get('iss'),issuer);assert.equal(badResource.searchParams.get('error'),'invalid_target');
+  assert.equal(new URL((await authorize({code_challenge_method:'plain'})).headers.get('location')).searchParams.get('error'),'invalid_request');
+
+  const email=freshEmail(),password=randomUUID(),username='oauth-member';
+  const challenge=await (await post('/api/org/email/code',{email,purpose:'register'},{origin})).json();
+  const reg=await post('/api/org/register',{email,username,displayName:username,password,challengeId:challenge.challengeId,code:mailbox.code(email)},{origin});
+  assert.equal(reg.status,201);
+  const cookie=reg.headers.get('set-cookie').split(';')[0];
+  const team=await (await post('/api/org/organizations',{name:'文档组'},{origin,cookie})).json();
+  const org=team.user.activeOrganization.id;
+  const headers={origin,cookie,'X-Qiwu-Organization':org};
+  const doc=randomUUID();
+  assert.equal((await post('/api/workspace-documents',{id:doc,title:'策划',format:'text',content:'文档正文'},headers)).status,201);
+  const session2=await post('/api/org/login',{username,password},{origin});
+  const cookie2=session2.headers.get('set-cookie').split(';')[0];
+  const start=async()=>{
+    const begin=await authorize();
+    assert.equal(begin.status,302);
+    const page=new URL(begin.headers.get('location'));
+    assert.equal(page.pathname,'/qiwu/');assert.equal(page.hash,'#documents');
+    const request=page.searchParams.get('qiwu_consent');
+    const infoPath='/api/doc-access/consent-info?request='+encodeURIComponent(request);
+    assert.equal((await call(infoPath)).status,401);
+    const result=await (await call(infoPath,{headers})).json();
+    assert.equal(result.redirectOrigin,'https://chatgpt.com');
+    return {request,proof:result.proof,documentIds:[doc],folderIds:[]};
+  };
+  const approve=async data=>{
+    const result=await post('/api/doc-access/approve',data,headers);
+    assert.equal(result.status,200);
+    const callback=new URL((await result.json()).redirect);
+    assert.equal(callback.origin+callback.pathname,redirect);
+    assert.equal(callback.searchParams.get('iss'),issuer);assert.equal(callback.searchParams.get('state'),authParams.state);
+    return callback.searchParams;
+  };
+  assert.equal((await approve({...await start(),deny:true})).get('error'),'access_denied');
+  const data=await start();
+  assert.equal((await post('/api/doc-access/approve',data,{...headers,origin:'https://invalid.example'})).status,403);
+  assert.equal((await post('/api/doc-access/approve',data,{...headers,cookie:cookie2})).status,403);
+  assert.equal((await post('/api/doc-access/approve',{...data,proof:''},headers)).status,403);
+  const code=(await approve(data)).get('code');
+  assert.ok(code);
+  assert.equal((await post('/api/doc-access/approve',data,headers)).status,409);
+  function token(fields){
+    return call('/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({resource,client_id,...fields})});
+  }
+  const fields={code,grant_type:'authorization_code',code_verifier:verifier,redirect_uri:redirect};
+  assert.equal((await token({...fields,code_verifier:'x'.repeat(48)})).status,400);
+  assert.equal((await token({...fields,redirect_uri:redirect+'/'})).status,400);
+  assert.equal((await token({...fields,resource:origin})).status,400);
+  const tokens=await (await token(fields)).json();
+  assert.equal(tokens.token_type,'Bearer');assert.equal(tokens.expires_in,600);
+  const verify=(access_token,environment=env)=>resolveDocAccessToken(new Request(origin+'/mcp',{headers:{Authorization:'Bearer '+access_token}}),environment);
+  assert.equal((await verify(tokens.access_token)).organizationId,org);
+  assert.equal(await verify(tokens.access_token,{...env,QIWU_COOKIE_PATH:'/'}),null);
+  const afterExpiry=Date.now()+601_000;
+  const clock=t.mock.method(Date,'now',()=>afterExpiry);
+  assert.equal(await verify(tokens.access_token),null);
+  clock.mock.restore();
+  const refresh=refresh_token=>token({grant_type:'refresh_token',refresh_token});
+  const rotated=await (await refresh(tokens.refresh_token)).json();
+  assert.ok(rotated.refresh_token);assert.notEqual(rotated.refresh_token,tokens.refresh_token);
+  assert.equal((await refresh(tokens.refresh_token)).status,400);
+  assert.equal(await verify(rotated.access_token),null);
+  assert.equal((await refresh(rotated.refresh_token)).status,400);
+
+  const secondCode=(await approve(await start())).get('code');
+  const second=await (await token({...fields,code:secondCode})).json();
+  const id=(await verify(second.access_token)).grantId;
+  const revoked=await call('/api/doc-access/'+id,{method:'DELETE',headers});
+  assert.ok(revoked.ok);
+  assert.equal((await refresh(second.refresh_token)).status,400);
+});

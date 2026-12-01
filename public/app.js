@@ -8,6 +8,7 @@ import {bindOrganization,orgFetch} from './org-context.js';
 import {renderConnections} from './connections.js';
 import {renderDocuments} from './documents.js';
 import {renderWorkspaceDocuments} from './workspace-documents.js';
+import {consentRequest,renderDocumentAccess} from './document-access.js';
 import {renderProjects} from './projects.js';
 import {renderChat} from './chat.js';
 import {startPresence} from './presence.js';
@@ -19,12 +20,13 @@ import {renderDrives} from './drives.js';
 const $ = selector => document.querySelector(selector);
 const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-'+name+'"></use></svg>';
-const screens = {dashboard:'工作台',projects:'项目管理',chat:'团队聊天',library:'文件库',drives:'团队网盘',transfers:'传输记录',repositories:'代码仓库',documents:'云文档','feishu-documents':'飞书云文档','tencent-documents':'已连接的腾讯文档',members:'组织成员',account:'我的账号',organizations:'我的组织',invitation:'组织邀请',settings:'存储设置'};
+const screens = {dashboard:'工作台',projects:'项目管理',chat:'团队聊天',library:'文件库',drives:'团队网盘',transfers:'传输记录',repositories:'代码仓库',documents:'云文档','doc-access':'文档授权','feishu-documents':'飞书云文档','tencent-documents':'已连接的腾讯文档',members:'组织成员',account:'我的账号',organizations:'我的组织',invitation:'组织邀请',settings:'存储设置'};
 const demo = location.protocol==='file:';
 let account, transfers, presence, ready=false;
 function allowed(view) {
   if (!Object.hasOwn(screens,view)) return false;
   if (view==='invitation') return !demo && Boolean(account);
+  if (view==='doc-access') return !demo && !!account && (!!consentRequest() || (!!account.activeOrganization && (account.isAdmin || account.permissions.includes('documents'))));
   if (demo) return !['members','account','organizations','projects','chat','drives','feishu-documents','tencent-documents'].includes(view);
   if (!account) return false;
   if (!account.activeOrganization) return ['account','organizations'].includes(view);
@@ -146,7 +148,7 @@ function render() {
   $('#breadcrumb-current').textContent=screens[state.view];
   document.title=screens[state.view]+(account?.activeOrganization?' · '+account.activeOrganization.name:'')+' · 栖物';
   for(const item of document.querySelectorAll('.nav-link[data-view]')){
-    const active=item.dataset.view===state.view || item.dataset.view==='documents' && ['feishu-documents','tencent-documents'].includes(state.view);
+    const active=item.dataset.view===state.view || item.dataset.view==='documents' && ['doc-access','feishu-documents','tencent-documents'].includes(state.view);
     item.classList.toggle('is-active',active);
     if(active) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
   }
@@ -186,6 +188,9 @@ function render() {
         void showExistingDocumentConnections(viewHost);
       }
     }
+  }
+  else if(state.view==='doc-access'){
+    if(changed)renderDocumentAccess(viewHost,{user:account,go});
   }
   else if(state.view==='feishu-documents'){
     if(changed){
@@ -493,7 +498,8 @@ function startWorkspace(user) {
     .filter(allowed).map(v=>'<button type="button" data-view="'+v+'">'+icon({projects:'project',repositories:'code',documents:'file',account:'roles'}[v])+screens[v]+'</button>').join('');
   $('#org-gate').hidden=true;
   $('#authenticated-workspace').hidden=false;
-  go(location.hash.slice(1));
+  const linkedDocument=!demo && new URLSearchParams(location.search).has('document');
+  go(!demo && consentRequest()?'doc-access':linkedDocument && allowed('documents')?'documents':location.hash.slice(1));
   if(files) void refresh();
 }
 

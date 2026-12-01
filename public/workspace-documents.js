@@ -27,6 +27,7 @@ async function request(path = '', method = 'GET', payload) {
 
 export function renderWorkspaceDocuments(host, {user,toast}) {
   host.innerHTML = '<section class="native-docs"><header class="v-heading"><h1>云文档</h1><div class="v-heading-tools">' +
+    '<button type="button" class="secondary-button" data-view="doc-access">连接 ChatGPT</button>' +
     '<button type="button" class="secondary-button" data-view="feishu-documents">飞书云文档</button>' +
     button('import','导入文件') + button('new-text','新建文本') + button('new','新建文档','primary-button') +
     '<input type="file" data-native-import hidden accept=".txt,.md,.docx"></div></header>' +
@@ -288,16 +289,22 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     catch (error) { if (host.isConnected) notice.textContent = error.message || '操作未完成，请重试。'; }
     finally { busy = false; if (host.isConnected) update(); }
   }
-  async function open(id) {
+  async function open(id,fromLink=false) {
     let opened = false;
     await run(async () => {
-      const {document:doc} = await request('/' + encodeURIComponent(id));
+      const {document:doc} = await request('/' + encodeURIComponent(id)+(fromLink?'?location=1':''));
       if(!host.isConnected)return;
+      if(fromLink){
+        folders.showFolder(doc.folderId??null);
+        await loadList(false,true);
+        if(!host.isConnected)return;
+      }
       if(doc.format==='docx')await displayWord(doc,null,loadWordPackage(id,doc.version));
       else {disposeWord();openEditor(doc);}
       opened=true;
     });
     if (opened) title.focus();
+    return opened;
   }
   async function save(copy = false) {
     if (busy || (conflict && !copy)) return;
@@ -430,5 +437,17 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   async function refreshDirectory(){
     await loadList(false,true);
   }
-  void refreshDirectory();
+  const entryUrl=new URL(location.href),linkedId=entryUrl.searchParams.get('document');
+  if(linkedId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(linkedId)){
+    void open(linkedId,true).then(opened=>{
+      if(!host.isConnected)return;
+      if(opened){
+        const url=new URL(location.href);url.searchParams.delete('document');
+        history.replaceState(null,'',url);
+      }else{
+        notice.textContent='当前组织中无法打开此文档。请确认所属组织和文档权限，或稍后重试。';
+        void refreshDirectory();
+      }
+    });
+  }else void refreshDirectory();
 }

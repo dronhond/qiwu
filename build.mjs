@@ -21,7 +21,7 @@ for(const name of ['/index.html','/style.css','/app.js','/hero.webp','/cos-form.
 await mkdir('dist/server',{recursive:true});
 await mkdir('dist/.openai',{recursive:true});
 // The hosting entrypoint is one ES module. Keep module internals isolated and preserve named imports.
-const modules = ['./storage.mjs','./configuration.mjs','./email-provider.mjs','./mail-relay.mjs','./email.mjs','./integrations.mjs','./documents.mjs','./cos-move.mjs','./api.mjs','./organization.mjs','./chat.mjs','./projects.mjs','./drives.mjs','./word-parts.mjs','./document-folders.mjs','./workspace-documents.mjs','./feishu-auth.mjs','./feishu-drive.mjs','./portal.mjs'];
+const modules = ['./storage.mjs','./configuration.mjs','./email-provider.mjs','./mail-relay.mjs','./email.mjs','./integrations.mjs','./documents.mjs','./cos-move.mjs','./api.mjs','./organization.mjs','./chat.mjs','./projects.mjs','./drives.mjs','./word-parts.mjs','./document-folders.mjs','./workspace-documents.mjs','./feishu-auth.mjs','./feishu-drive.mjs','./doc-endpoints.mjs','./word-text.mjs','./doc-access.mjs','./doc-oauth.mjs','./portal.mjs'];
 const output = ['const parts = Object.create(null);', 'parts["./assets.mjs"] = {assets:'+JSON.stringify(assets)+'};'];
 function linkImports(source) {
   return source.replace(/^import\s+(\{[^}]+\})\s+from\s+['"]([^'"]+)['"];?\s*$/gm,

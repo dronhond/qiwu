@@ -8,6 +8,7 @@ import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { portal } from './portal.mjs';
 import { localSettings } from './local-settings.mjs';
+import { docPublicEndpoint, portalOriginAllowed } from './doc-endpoints.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = resolve(root, 'public');
@@ -63,8 +64,8 @@ const server = http.createServer(async (req,res) => {
     const origin = 'http://' + req.headers.host;
     const url = new URL(req.url,origin);
     if (url.origin !== origin) { res.writeHead(400).end(); return; }
-    if (url.pathname.startsWith('/api/')) {
-      if (!['GET','HEAD'].includes(req.method) && req.headers.origin !== origin) { res.writeHead(403).end(); return; }
+    if (url.pathname.startsWith('/api/') || docPublicEndpoint(url.pathname)) {
+      if (!portalOriginAllowed(req.method,url.pathname,req.headers.origin,origin)) { res.writeHead(403).end(); return; }
       const options = {method:req.method,headers:req.headers};
       const deleteHasBody = req.method === 'DELETE' && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding']);
       if (['PUT','POST','PATCH'].includes(req.method) || deleteHasBody) {

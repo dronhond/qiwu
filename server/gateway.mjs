@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import worker from '../dist/server/index.js';
 import { localSettings } from './local-settings.mjs';
+import { docMachineEndpoint, portalOriginAllowed } from './doc-endpoints.mjs';
 
 const origin = new URL(process.env.QIWU_ORIGIN);
 if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') {
@@ -31,12 +32,13 @@ http.createServer(async (req, res) => {
     }
     const reads = req.method === 'GET' || req.method === 'HEAD';
     const relay=url.pathname==='/api/internal/verification-email';
-    if (!reads && !relay && req.headers.origin !== origin.origin) return error(res, 403, '请从当前工作台操作。');
+    if (!relay && !portalOriginAllowed(req.method,url.pathname,req.headers.origin,origin.origin)) return error(res, 403, '请从当前工作台操作。');
     if ((url.pathname === '/api/object' && ['GET','PUT'].includes(req.method)) ||
         (url.pathname === '/api/multipart' && req.method === 'PUT')) {
       return error(res, 405, '文件内容通过浏览器直连 COS。请刷新工作台。');
     }
-    const limit=relay?2048:maxRequestBytes;
+    const machine=docMachineEndpoint(url.pathname);
+    const limit=relay?2048:machine?32768:maxRequestBytes;
     if (Number(req.headers['content-length'] || 0) > limit) {
       return error(res, 413, '管理请求过大。');
     }
@@ -48,6 +50,12 @@ http.createServer(async (req, res) => {
       for(const name of ['x-qiwu-relay-time','x-qiwu-relay-nonce','x-qiwu-relay-signature']) {
         if(typeof req.headers[name]==='string') headers.set(name,req.headers[name]);
       }
+    }
+    if(machine){
+      for(const name of ['authorization','accept','mcp-protocol-version','mcp-method','mcp-name']){
+        if(typeof req.headers[name]==='string')headers.set(name,req.headers[name]);
+      }
+      headers.delete('cookie');
     }
     let body;
     if (!reads) {

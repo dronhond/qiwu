@@ -1,6 +1,7 @@
 import { portal } from './portal.mjs';
 import { assets } from './assets.mjs';
 import { relaySender } from './mail-relay.mjs';
+import { docPublicEndpoint } from './doc-endpoints.mjs';
 
 const decodedAssets=new WeakMap();
 
@@ -32,7 +33,7 @@ function acceptsGzip(header){
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) {
+    if (url.pathname.startsWith('/api/') || docPublicEndpoint(url.pathname)) {
       // Sites enforces its private audience at dispatch. Both deployment modes
       // independently require a verified organization session for business APIs.
       if(!env.QIWU_SEND_MAIL && url.pathname.startsWith('/api/org/')) {
@@ -53,6 +54,11 @@ export default {
       'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' blob: data:; img-src 'self' blob: data:; connect-src 'self' https://*.myqcloud.com; object-src 'none'; base-uri 'none'; form-action 'self'"
     };
     const callback=url.pathname==='/feishu-callback.html';
+    if((url.pathname==='/' || url.pathname==='/index.html') && url.searchParams.has('qiwu_consent')){
+      headers['Cache-Control']='no-store';
+      headers['Content-Security-Policy']+="; frame-ancestors 'none'";
+      headers['X-Frame-Options']='DENY';
+    }
     if(callback){
       headers['Cache-Control']='private, no-store';
       headers['Content-Security-Policy']="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";

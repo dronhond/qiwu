@@ -7,6 +7,9 @@ import { feishuAuthRoutes } from './feishu-auth.mjs';
 import { feishuDriveRoutes } from './feishu-drive.mjs';
 import { mailRelayRoute } from './mail-relay.mjs';
 import { chatRoutes } from './chat.mjs';
+import { docPublicEndpoint, portalOriginAllowed } from './doc-endpoints.mjs';
+import { docOAuthRoutes, docConsentRoutes, resolveDocAccessToken, docProtectedMetadataURL } from './doc-oauth.mjs';
+import { documentAccessRoutes, documentMcpRoute } from './doc-access.mjs';
 
 function denied(status, message) {
   return Response.json({error:message}, {status,headers:{'Cache-Control':'no-store'}});
@@ -15,10 +18,15 @@ function denied(status, message) {
 export async function portal(request, env) {
   const url = new URL(request.url);
   if(url.pathname==='/api/internal/verification-email') return mailRelayRoute(request,env);
-  if (!['GET','HEAD'].includes(request.method) && request.headers.get('origin') !== url.origin) {
+  if (!portalOriginAllowed(request.method,url.pathname,request.headers.get('origin'),url.origin)) {
     return denied(403, '请从当前工作台操作。');
   }
   try {
+    if(url.pathname==='/mcp'){
+      const identity=await resolveDocAccessToken(request,env);
+      return await documentMcpRoute(request,env,identity,docProtectedMetadataURL(request,env));
+    }
+    if(docPublicEndpoint(url.pathname))return await docOAuthRoutes(request,env);
     if (url.pathname.startsWith('/api/org/')) return await organizationRoutes(request, env);
     const member = await authenticatedUser(request, env);
     if (!member) return denied(401, '请登录栖物。');
@@ -41,9 +49,15 @@ export async function portal(request, env) {
     }
     const workspaceDocs=url.pathname==='/api/workspace-documents'||url.pathname.startsWith('/api/workspace-documents/');
     const feishuDocs=url.pathname.startsWith('/api/feishu/');
-    const scope = workspaceDocs || feishuDocs || url.pathname.startsWith('/api/docs/') ? 'documents' :
+    const docAccess=url.pathname==='/api/doc-access' || url.pathname.startsWith('/api/doc-access/');
+    const scope = workspaceDocs || feishuDocs || docAccess || url.pathname.startsWith('/api/docs/') ? 'documents' :
       url.pathname.startsWith('/api/repos/') ? 'repositories' : 'files';
     if (!member.isAdmin && !member.permissions.includes(scope)) return denied(403, '当前账号尚未获得此功能权限。');
+    if(docAccess){
+      if(['/api/doc-access/consent-info','/api/doc-access/approve'].includes(url.pathname))
+        return await docConsentRoutes(verified,scoped,member);
+      return await documentAccessRoutes(verified,scoped);
+    }
     if (workspaceDocs) return await workspaceDocumentRoutes(verified,scoped);
     if (feishuDocs) {
       const suffix=url.pathname.slice('/api/feishu'.length);

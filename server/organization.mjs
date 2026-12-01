@@ -182,6 +182,13 @@ export async function getGroup(env,id) {
   const group=(await readSetting(env,groupKey(id))).value;
   return matchesGroup(group,id)?group:null;
 }
+export async function documentAccessMember(env,accountId,organizationId) {
+  const [account,group]=await Promise.all([byId(env,accountId),getGroup(env,organizationId)]);
+  if(!account || account.disabled || account.mustChangePassword)return null;
+  const member=group?.members.find(row=>row.id===accountId && row.status==='active');
+  if(!member || !(member.isAdmin || member.permissions.includes('documents')))return null;
+  return {id:account.id,orgId:group.id,isAdmin:member.isAdmin,legacy:group.legacy===true,epoch:account.epoch};
+}
 export async function activeOrganizationMembers(env,orgId,ids) {
   const group=await getGroup(env,orgId);
   if(!group)invalid('组织不存在。',404);

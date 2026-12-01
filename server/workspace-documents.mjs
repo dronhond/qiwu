@@ -49,7 +49,7 @@ async function pack(content) {
   const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
   return {gzip:btoa(String.fromCharCode(...bytes))};
 }
-async function unpack(body) {
+export async function unpackDocumentText(body) {
   if(Object.hasOwn(body,'text'))return body.text;
   const bytes=Uint8Array.from(atob(body.gzip),c=>c.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -66,7 +66,7 @@ function summary(doc,actor,admin) {
 }
 async function full(doc,actor,admin) {
   if(doc.format==='docx')return summary(doc,actor,admin);
-  return {...summary(doc,actor,admin),content:await unpack(doc.body)};
+  return {...summary(doc,actor,admin),content:await unpackDocumentText(doc.body)};
 }
 const docKey=id=>'workspace-doc-'+id;
 
@@ -287,7 +287,15 @@ export async function workspaceDocumentRoutes(request,env) {
     if(slash>=0)return await wordRoute(request,env,id,route.slice(slash+1),actor,admin,doc,revision);
     if(!doc||(!doc.version || doc.deleted) && method!=='DELETE')fail(404,'文档不存在。');
     if(doc.catalogPending && method!=='DELETE' && !(await readDocumentCatalog(env)).value.entries.some(e=>e.id===id))fail(404,'文档尚未发布。');
-    if(method==='GET')return reply({document:await full(doc,actor,admin)});
+    if(method==='GET'){
+      const document=await full(doc,actor,admin);
+      if(url.searchParams.get('location')==='1'){
+        const entry=(await readDocumentCatalog(env)).value.entries.find(row=>row.id===id);
+        if(!entry)fail(404,'文档不存在。');
+        document.folderId=entry.folderId??null;
+      }
+      return reply({document});
+    }
     if(!['PUT','DELETE','PATCH'].includes(method))fail(405,'不支持此文档操作。');
     if(method==='DELETE' && !admin && doc.createdBy!==actor)fail(403,'仅创建者或组织管理员可删除文档。');
     const data=await form(request,method==='DELETE'?['version']:method==='PATCH'?['version','title']:['version','title','format','content']);
