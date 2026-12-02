@@ -148,12 +148,15 @@ function oauthError(error){
 export async function docOAuthRoutes(request,env){
   try{
     const iss=issuer(request,env),p=new URL(request.url).pathname,mount=new URL(iss).pathname.replace(/\/$/,'');
-    if(request.method==='GET'){
+    if(request.method==='GET'||request.method==='HEAD'){
+      const discovery=data=> request.method==='HEAD'
+        ? new Response(null,{headers:{...noStore,'Content-Type':'application/json'}})
+        : json(data);
       if(p==='/.well-known/oauth-protected-resource'||p==='/.well-known/oauth-protected-resource'+mount+'/mcp'||p==='/.well-known/oauth-protected-resource/mcp')
-        return json(metadata(iss,true));
+        return discovery(metadata(iss,true));
       if(p==='/.well-known/oauth-authorization-server'||p==='/.well-known/oauth-authorization-server'+mount)
-        return json(metadata(iss,false));
-      if(p==='/oauth/authorize')return await authorize(request,env,iss);
+        return discovery(metadata(iss,false));
+      if(p==='/oauth/authorize' && request.method==='GET')return await authorize(request,env,iss);
     }else if(request.method==='POST'){
       if(p==='/oauth/register')return await register(request,env,iss);
       if(p==='/oauth/token')return await token(request,env,iss);

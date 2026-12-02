@@ -1,5 +1,6 @@
 # Import inside the existing HTTPS site. Keep its other handlers in a fallback handle block.
-@qiwu_doc_metadata path /.well-known/oauth-authorization-server/qiwu /.well-known/oauth-protected-resource/qiwu/mcp
+# The host root fallbacks are used by clients that probe the origin before the mounted issuer.
+@qiwu_doc_metadata path /.well-known/oauth-authorization-server/qiwu /.well-known/oauth-protected-resource/qiwu/mcp /.well-known/oauth-protected-resource /.well-known/oauth-authorization-server
 handle @qiwu_doc_metadata {
     reverse_proxy 127.0.0.1:4180
 }

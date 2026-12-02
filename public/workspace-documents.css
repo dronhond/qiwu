@@ -63,6 +63,10 @@
 .access-card h2,.access-card p,.access-card ol { margin:0; }
 .access-card h2 { font-size:1.12rem; }
 .access-card .access-steps { display:grid; gap:.5rem; padding-inline-start:1.3rem; }
+.access-setup { display:grid; gap:.75rem; min-width:0; }
+.access-setup>button,.access-setup>a { justify-self:start; }
+.access-setup details summary { cursor:pointer; }
+.access-setup details .access-field { margin-block-start:.6rem; }
 .access-field { display:grid; gap:.4rem; font-size:.92rem; font-weight:600; }
 .access-field input,.access-field select { min-width:0; width:100%; padding:.6rem; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
 .access-tools,.access-page,.access-summary { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem; }

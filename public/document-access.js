@@ -38,19 +38,67 @@ function notice(){
   node.setAttribute('role','status');
   return node;
 }
-async function showConnections(card,user){
-  card.innerHTML='<h2>在 ChatGPT 中连接</h2><ol class="access-steps">'+
-    '<li>在 ChatGPT 网页端的插件或应用设置里，添加自定义 MCP 服务器。此入口取决于你的套餐和工作区权限。</li>'+
-    '<li>填入下方地址，选择 OAuth 和动态客户端注册。请使用 ChatGPT 可访问的栖物 HTTPS 地址；需要额外站点登录的私有预览无法用于此连接。</li>'+
-    '<li>选定文档或文件夹并确认授权。在需要使用文档的对话中选择栖物应用。</li></ol>'+
-    '<label class="access-field">MCP 服务器地址<input type="url" readonly></label>'+
-    '<div class="access-tools"></div><h2>我在本组织的授权</h2><div class="access-grants"></div>';
-  const input=card.querySelector('input'),tools=card.querySelector('.access-tools'),status=notice();
-  input.value=new URL('./mcp',location.href).href;
-  tools.append(button('复制地址',async()=>{
+function addressField(label,value){
+  const field=el('label',label,'access-field'),input=el('input');
+  input.type='url';input.readOnly=true;input.value=value;field.append(input);
+  return field;
+}
+async function showConnectionSetup(panel){
+  const home=document.querySelector('meta[name="qiwu-production-workspace"]')?.content;
+  if(home){
+    const note=el('p','请在正式工作台打开「云文档 → 连接 ChatGPT」。预览站需要额外登录，ChatGPT 无法从这里读取连接配置。');
+    panel.replaceChildren(note);
+    if(URL.canParse(home)){
+      const target=new URL(home);
+      if(target.protocol==='https:' && !target.username && !target.password){
+        const link=el('a','打开正式工作台');link.href=target.href;panel.append(link);
+      }
+    }
+    return;
+  }
+  panel.textContent='正在检查 OAuth 连接配置…';
+  const base=new URL('./',location.href);
+  const issuer=base.href.slice(0,-1);
+  async function readMetadata(url){
+    const result=await fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!result.ok)throw Error();
+    return result.json();
+  }
+  let resource,oauth;
+  try{
+    const authDiscovery=new URL('/.well-known/oauth-authorization-server'+base.pathname.slice(0,-1),base);
+    [resource,oauth]=await Promise.all([
+      readMetadata(new URL('.well-known/oauth-protected-resource',base)),readMetadata(authDiscovery)
+    ]);
+    if(resource.resource!==issuer+'/mcp' || !resource.authorization_servers?.includes(issuer) || oauth.issuer!==issuer ||
+       oauth.authorization_endpoint!==issuer+'/oauth/authorize' || oauth.token_endpoint!==issuer+'/oauth/token' ||
+       oauth.registration_endpoint!==issuer+'/oauth/register')throw Error();
+  }catch{
+    const hint=location.hostname.endsWith('.chatgpt.site')
+      ? '此预览站无法匿名提供 OAuth 配置。请从组织的正式工作台进入「云文档 → 连接 ChatGPT」。'
+      : '无法匿名读取此工作台的 OAuth 配置。请核对公网入口和 OAuth 发现路由。';
+    panel.replaceChildren(el('p',hint),button('重新检查',()=>showConnectionSetup(panel)));
+    return;
+  }
+  if(!panel.isConnected)return;
+  const steps=el('ol',undefined,'access-steps');
+  steps.append(el('li','在 ChatGPT 的应用设置中添加自定义 MCP 服务器，填入下方地址，选择 OAuth 动态客户端注册。'),
+    el('li','登录栖物，选择允许读取的文档或文件夹。在对话中选择栖物即可读取最新保存的正文。'));
+  const field=addressField('MCP 服务器地址',resource.resource),input=field.querySelector('input');
+  const actions=el('div',undefined,'access-tools'),status=notice(),details=el('details');
+  actions.append(button('复制地址',async()=>{
     try{await navigator.clipboard.writeText(input.value);status.textContent='已复制服务器地址。';}
     catch{input.focus();input.select();status.textContent='请复制已选中的地址。';}
   }),status);
+  details.append(el('summary','查看 OAuth 手动设置'),addressField('授权端点',oauth.authorization_endpoint),
+    addressField('令牌端点',oauth.token_endpoint),addressField('动态客户端注册端点',oauth.registration_endpoint));
+  panel.replaceChildren(steps,field,actions,details);
+}
+async function showConnections(card,user){
+  card.innerHTML='<h2>在 ChatGPT 中连接</h2><div class="access-setup"></div>'+
+    '<h2>我在本组织的授权</h2><div class="access-grants"></div>';
+  void showConnectionSetup(card.querySelector('.access-setup'));
+  const status=notice();card.append(status);
   const list=card.querySelector('.access-grants');
   const describe=async(grant,panel)=>{
     const docs=new Set(grant.documentIds),dirs=new Set(grant.folderIds),labels=[];

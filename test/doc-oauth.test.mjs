@@ -9,6 +9,39 @@ import {localSettings} from '../server/local-settings.mjs';
 import {resolveDocAccessToken} from '../server/doc-oauth.mjs';
 import {freshEmail,mailFixture} from './email-fixture.mjs';
 
+test('ChatGPT can discover OAuth from the browser without access to cookie-authenticated routes',async()=>{
+  const origin='https://workspace.example',env={QIWU_COOKIE_PATH:'/qiwu/'};
+  const browser='https://chatgpt.com';
+  const call=(path,method,from=browser,headers={})=>portal(new Request(origin+path,{method,headers:{origin:from,...headers}}),env);
+  for(const path of ['/.well-known/oauth-protected-resource/qiwu/mcp','/.well-known/oauth-authorization-server/qiwu',
+    '/.well-known/oauth-protected-resource','/.well-known/oauth-authorization-server']){
+    for(const method of ['GET','HEAD']){
+      const response=await call(path,method);
+      assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/application\/json/);
+      assert.equal(response.headers.get('access-control-allow-origin'),browser);
+      if(method==='HEAD')assert.equal(await response.text(),'');
+    }
+    const preflight=await call(path,'OPTIONS');
+    assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-methods'),'GET, HEAD');
+  }
+  for(const path of ['/mcp','/oauth/register','/oauth/token']){
+    const preflight=await call(path,'OPTIONS',browser,{'access-control-request-method':'POST','access-control-request-headers':'content-type'});
+    assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),browser);
+    assert.match(preflight.headers.get('access-control-allow-methods'),/POST/);
+    assert.match(preflight.headers.get('access-control-allow-headers'),/Content-Type/i);
+    assert.equal(preflight.headers.has('access-control-allow-credentials'),false);
+    assert.equal((await call(path,'OPTIONS','https://other.example')).status,403);
+  }
+  const blocked=await call('/mcp','POST');
+  assert.equal(blocked.status,401);assert.match(blocked.headers.get('www-authenticate'),/resource_metadata=/);
+  assert.equal(blocked.headers.get('access-control-expose-headers'),'WWW-Authenticate');
+  assert.equal(blocked.headers.get('access-control-allow-origin'),browser);
+  for(const path of ['/api/doc-access/approve','/api/org/session','/oauth/authorize']){
+    assert.equal((await call(path,'OPTIONS')).status,403);
+    assert.equal((await call(path,'GET')).headers.has('access-control-allow-origin'),false);
+  }
+});
+
 test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation and revocation',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'qiwu-document-oauth-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));

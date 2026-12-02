@@ -7,7 +7,7 @@ import { feishuAuthRoutes } from './feishu-auth.mjs';
 import { feishuDriveRoutes } from './feishu-drive.mjs';
 import { mailRelayRoute } from './mail-relay.mjs';
 import { chatRoutes } from './chat.mjs';
-import { docPublicEndpoint, portalOriginAllowed } from './doc-endpoints.mjs';
+import { docMachineEndpoint, docMetadataEndpoint, docPublicEndpoint, portalOriginAllowed } from './doc-endpoints.mjs';
 import { docOAuthRoutes, docConsentRoutes, resolveDocAccessToken, docProtectedMetadataURL } from './doc-oauth.mjs';
 import { documentAccessRoutes, documentMcpRoute } from './doc-access.mjs';
 
@@ -22,11 +22,27 @@ export async function portal(request, env) {
     return denied(403, '请从当前工作台操作。');
   }
   try {
-    if(url.pathname==='/mcp'){
-      const identity=await resolveDocAccessToken(request,env);
-      return await documentMcpRoute(request,env,identity,docProtectedMetadataURL(request,env));
+    if(docPublicEndpoint(url.pathname)){
+      const path=url.pathname;
+      const browser=request.headers.get('Origin')==='https://chatgpt.com' && (docMachineEndpoint(path)||docMetadataEndpoint(path));
+      if(browser && request.method==='OPTIONS'){
+        return new Response(null,{status:204,headers:{
+          'Access-Control-Allow-Origin':'https://chatgpt.com',
+          'Access-Control-Allow-Methods':docMetadataEndpoint(path)?'GET, HEAD':path==='/mcp'?'GET, HEAD, POST':'POST',
+          'Access-Control-Allow-Headers':'Accept, Authorization, Content-Type, MCP-Protocol-Version, MCP-Method, MCP-Name',
+          'Cache-Control':'no-store',Vary:'Origin'
+        }});
+      }
+      const response=path==='/mcp'
+        ? await documentMcpRoute(request,env,await resolveDocAccessToken(request,env),docProtectedMetadataURL(request,env))
+        : await docOAuthRoutes(request,env);
+      if(browser){
+        response.headers.set('Access-Control-Allow-Origin','https://chatgpt.com');
+        response.headers.set('Access-Control-Expose-Headers','WWW-Authenticate');
+        response.headers.append('Vary','Origin');
+      }
+      return response;
     }
-    if(docPublicEndpoint(url.pathname))return await docOAuthRoutes(request,env);
     if (url.pathname.startsWith('/api/org/')) return await organizationRoutes(request, env);
     const member = await authenticatedUser(request, env);
     if (!member) return denied(401, '请登录栖物。');

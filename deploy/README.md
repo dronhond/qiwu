@@ -35,7 +35,7 @@ Set-Location C:\QiwuStage\release-01
    }
    ```
 
-   共享站点对 `/qiwu` 返回 308，浏览器随后访问 `/qiwu/`。`handle_path` 去除该前缀后把请求交给栖物；原应用的地址仍由原后端处理。
+   共享站点对 `/qiwu` 返回 308，浏览器随后访问 `/qiwu/`。`handle_path` 去除该前缀后把请求交给栖物。路由还处理 OAuth 发现。若同一主机已有其他应用使用 `/.well-known/oauth-protected-resource` 或 `/.well-known/oauth-authorization-server`，请保留该应用的根路径映射，栖物可使用带 `/qiwu` 的发现路径。其余地址由原后端处理。
 
 3. 先校验候选配置，再用热加载替换运行配置。以下示例使用默认管理地址。将示例路径换成第一步查到的实际路径，在 Caddy 原服务环境下运行，并保留当前 Caddyfile 的备份。
 
