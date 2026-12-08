@@ -5,7 +5,7 @@
 .native-nav-heading h2 { font-size: .91rem; }
 .native-nav-heading .icon { width: 16px; height: 16px; }
 .native-entries { display: grid; align-content: start; max-height: 62vh; overflow-y: auto; }
-.native-entry-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px; }
+.native-entry-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:2px; border-radius:7px; }
 .native-entry-move { padding:6px; min-height:36px; color:var(--accent); font-size:.78rem; border-radius:6px; }
 .native-entry-move:hover,.native-entry-move:focus-visible { background:#f3eff7; }
 .native-entry {
@@ -14,7 +14,7 @@
 }
 .native-entry .icon { width: 16px; height: 16px; color: var(--subtle); }
 .native-entry span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.native-entry small { flex: none; font-size: .69rem; color: var(--subtle); }
+.native-entry small { display:none; }
 .native-entry:hover { background: #f3eff7; }
 .native-entry[aria-current="true"] { color: #634787; background: #eee8f6; font-weight: 600; }
 .native-entry:focus-visible { outline-offset: -3px; }
@@ -38,12 +38,6 @@
   min-height: 14rem; padding: 12px 14px; resize: vertical; border: 1px solid #ddd9e4;
   border-radius: 8px; font-size: 1rem; font-weight: 400; line-height: 1.75; tab-size: 4;
 }
-.native-outline { margin-bottom:12px; border-block:1px solid var(--line); }
-.native-outline summary { width:fit-content; padding:9px 2px; color:var(--ink); font-size:.85rem; font-weight:600; cursor:pointer; }
-.native-outline nav { display:grid; max-height:12rem; overflow:auto; padding-bottom:6px; }
-.native-outline nav button { padding:6px 8px; padding-inline-start:calc(8px + min(var(--outline-level),8) * .72rem); text-align:left; overflow-wrap:anywhere; border-radius:5px; color:var(--ink); font-size:.85rem; }
-.native-outline nav button:hover,.native-outline nav button:focus-visible { background:#f3eff7; }
-.native-outline nav p { margin:3px 2px 8px; font-size:.8rem; color:var(--subtle); }
 .native-usage { display: flex; justify-content: flex-end; margin-top: 5px; }
 .native-over, .native-docs [data-native-conflict] { color: #9b4740; }
 .native-actions, .native-download, .native-docs [data-native-conflict] { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -84,3 +78,50 @@
 .access-grant { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; padding:.7rem 0; border-top:1px solid var(--line); }
 .access-grant details { grid-column:1 / -1; font-size:.9rem; color:var(--subtle); }
 .access-grant summary { padding:.3rem 0; cursor:pointer; }
+
+.native-layout { container:doc-library / inline-size; grid-template-columns:minmax(12rem,21%) minmax(0,1fr); align-items:stretch; }
+.native-layout.native-focused { grid-template-columns:minmax(0,1fr); }
+.native-nav { background:#f8f7fb; }
+#workspace-view .native-docs:has([data-native-form]:not([hidden])) .v-heading { padding-bottom:12px; }
+#workspace-view .native-docs:has([data-native-form]:not([hidden])) .v-heading h1 { font-size:1.36rem; letter-spacing:-.025em; }
+.native-nav-heading { min-height:36px; border-bottom:1px solid var(--line); margin-bottom:10px; }
+.native-entry-more,.native-library-toggle { display:inline-flex; align-items:center; justify-content:center; gap:6px; color:var(--subtle); border-radius:6px; }
+.native-entry-more { height:32px; width:28px; }
+.native-entry-more .icon,.native-library-toggle .icon { width:16px;height:16px; }
+.native-entry-more:hover,.native-library-toggle:hover { background:#ebe6f2;color:var(--accent); }
+.native-entry-row:has([aria-current]) { background:#eee8f6; }
+.native-file-menu { position:fixed; margin:0; padding:5px; inset:auto; min-width:150px; border:1px solid var(--line); border-radius:9px; box-shadow:0 8px 28px #261b3c28; background:white; }
+.native-file-menu button { display:block; width:100%; padding:8px 10px; text-align:left; border-radius:5px; font-size:.875rem; }
+.native-file-menu button:hover,.native-file-menu button:focus-visible { background:#f2eff8;color:var(--accent); }
+.native-surface { display:grid; align-content:start; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:12px; padding:clamp(12px,2vw,25px); background:#fcfbfd; }
+.native-surface [data-native-empty] { grid-column:1/-1; align-self:center; min-height:22rem; }
+.native-surface:has([data-native-empty]:not([hidden])) { align-content:center; }
+.native-library-toggle { justify-self:start; min-height:34px; padding:5px 8px; font-size:.82rem; }
+.native-outline { grid-column:2; justify-self:end; max-width:100%; min-width:0; }
+.native-outline[open] { grid-column:1/-1; width:100%; }
+.native-writing-column { grid-column:1/-1; min-width:0; }
+.native-titlebar { display:flex; align-items:center; gap:.8rem; justify-content:space-between; }
+.native-titlebar .native-title { min-width:0; flex:1; }
+.native-titlebar .native-title span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.native-titlebar input { border:0; padding:.3rem 0; background:transparent; }
+.native-titlebar button { flex:none; }
+.native-meta { justify-content:flex-start; gap:12px; margin:4px 0 12px; }
+.native-meta [data-native-state] { border-left:1px solid var(--line); padding-left:12px; }
+.native-title input:focus-visible { outline:2px solid #9274b6;outline-offset:2px;border-radius:3px; }
+.native-word-format { margin-left:auto; padding:6px 10px; min-height:34px; border:1px solid var(--line); border-radius:6px; font-weight:600; background:white; color:var(--accent); }
+.native-body-label textarea { padding:clamp(16px,3vw,44px); min-height:48vh; line-height:1.85; border-radius:8px; box-shadow:0 2px 5px #32234305; }
+.native-actions { padding-block-start:.65rem; margin-top:.5rem; border-top:1px solid var(--line); }
+.native-docs [data-native-word] { margin-top:10px; }
+@container doc-library (min-width:58rem) {
+  .native-surface:has(.native-outline[open]:not([hidden])) { grid-template-columns:minmax(0,1fr) minmax(10rem,20%); }
+  .native-outline[open]:not([hidden]) { grid-column:2; grid-row:1/span 2; }
+  .native-surface:has(.native-outline[open]:not([hidden])) .native-writing-column { grid-column:1; grid-row:2; }
+}
+@media(max-width:700px){
+  .native-layout { grid-template-columns:minmax(0,1fr); }
+  .native-surface { gap:8px; padding:12px; }
+  .native-entry-more { width:40px;height:40px; }
+  .native-meta { gap:6px; }
+  .native-word-mount { height:65dvh; min-height:320px; }
+  .native-titlebar { gap:6px; }
+}

@@ -87,7 +87,8 @@ export function bindDocumentFolders(host,{user,mayLeave,onNavigate,onDocumentMov
     const buttons=el('div');buttons.className='folder-dialog-actions';
     const cancel=action('取消','close'),submit=el('button',kind==='delete'?'确认删除':destination?'移动':'保存');
     cancel.className='secondary-button';submit.className=kind==='delete'?'danger-button':'primary-button';submit.type='submit';
-    buttons.append(cancel,submit);form.append(buttons);dlg.append(form);root.append(dlg);dlg.showModal();
+    buttons.append(cancel,submit);form.append(buttons);dlg.append(form);
+    (root.closest('.native-docs')||root).append(dlg);dlg.showModal();
     if(kind==='document'){
       submit.disabled=true;
       destination.onchange=()=>{submit.disabled=destination.selectedIndex<=0;};

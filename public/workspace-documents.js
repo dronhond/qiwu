@@ -3,6 +3,8 @@ import { downloadDocument, importDocument } from './document-files.js';
 import { wordSizeLimit, loadWordPackage, saveWordPackage, downloadWordPackage } from './word-storage.js';
 import { bindDocumentFolders } from './document-folders.js';
 import { bindDocumentOutline } from './document-outline.js';
+import { bindTextEditActions } from './text-edit-actions.js';
+import { bindLibraryMenu } from './document-library-menu.js';
 
 const byteLimit = 48 * 1024;
 const encoder = new TextEncoder();
@@ -31,42 +33,58 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     '<button type="button" class="secondary-button" data-view="feishu-documents">飞书云文档</button>' +
     button('import','导入文件') + button('new-text','新建文本') + button('new','新建文档','primary-button') +
     '<input type="file" data-native-import hidden accept=".txt,.md,.docx"></div></header>' +
-    '<p data-native-notice role="status"></p><div class="panel native-layout"><aside class="native-nav" aria-label="组织文档">' +
+    '<p data-native-notice role="status"></p><div class="panel native-layout"><aside class="native-nav" id="native-library" aria-label="组织文档">' +
     '<div class="native-nav-heading"><h2>组织文档</h2><button type="button" data-native-action="refresh" class="icon-button" aria-label="刷新文档列表" title="刷新文档列表">' +
     icon('refresh') + '</button></div><div data-native-folders></div><div class="native-entries"></div>' + button('more','加载更多','text-button') +
     '</aside><section class="native-surface" aria-label="文档内容"><div class="v-empty" data-native-empty>' +
     '<span class="v-empty-icon">' + icon('file') + '</span><strong>选择一份文档</strong>' +
-    '<p>新建图文文档，或导入 Word、TXT 和 Markdown 文件。</p></div>' +
-    '<form data-native-form hidden><label class="native-title"><span>文档标题</span>' +
+    '<p>从目录打开已有文档，或开始撰写。</p><button type="button" class="secondary-button" data-native-start>新建图文文档</button></div>' +
+    '<button type="button" class="native-library-toggle" aria-controls="native-library" aria-expanded="true" hidden>'+icon('sidebar-toggle')+'<span>收起文件目录</span></button>' +
+    '<details class="native-outline" hidden><summary>文档大纲</summary><nav aria-label="文档大纲"></nav></details>' +
+    '<div class="native-writing-column"><form data-native-form hidden><div class="native-titlebar"><label class="native-title"><span>文档标题</span>' +
     '<input name="title" maxlength="100" required placeholder="输入标题" autocomplete="off"></label>' +
+    '<button type="submit" data-native-action="save" class="primary-button" title="保存文档（Ctrl / ⌘ + S）">保存文档</button></div>' +
     '<div class="native-meta"><label>正文格式<select name="format"><option value="text">纯文本</option><option value="markdown">Markdown</option></select></label><span data-native-word-label hidden>Word 文档</span>' +
-    '<span data-native-state></span></div><details class="native-outline" hidden><summary>文档大纲</summary><nav aria-label="文档大纲"></nav></details>' +
+    '<span data-native-state role="status"></span><button type="button" class="native-word-format" data-native-action="word-format" aria-haspopup="true" hidden>快速格式</button></div>' +
     '<label class="native-body-label">正文' +
     '<textarea name="body" rows="14" placeholder="开始撰写…" spellcheck="true"></textarea></label>' +
     '<div class="native-usage"><span data-native-size></span></div>' +
     '<div data-native-conflict hidden><span>当前草稿已保留。</span>' + button('reload','读取最新版本') +
     button('save-copy','另存为新文档') + '</div><div class="native-actions">' +
-    '<button type="submit" data-native-action="save" class="primary-button">保存文档</button>' +
     '<div class="native-download"><select data-native-format aria-label="下载格式"><option value="txt">TXT</option><option value="md">Markdown</option><option value="docx">Word (.docx)</option></select>' +
     button('download','下载') + '</div>' + button('move','移动到','text-button') + button('delete','删除文档','text-button') +
-    '</div></form><div data-native-word role="region" aria-label="图文文档编辑器" hidden></div></section></div></section>';
+    '</div></form><div data-native-word role="region" aria-label="图文文档编辑器" hidden></div></div></section></div></section>';
   const $ = query => host.querySelector(query);
   const form = $('[data-native-form]');
   const title = form.elements.title, body = form.elements.body, format = form.elements.format;
   const notice = $('[data-native-notice]');
   const entries = $('.native-entries');
   const wordHost=$('[data-native-word]');
+  const layout=$('.native-layout'), directory=$('.native-nav'), libraryToggle=$('.native-library-toggle');
+  const textActions=bindTextEditActions(body,format,{notify:message=>toast?.(message)});
+  let libraryCollapsed=false;
+  function showLibrary(show){
+    libraryCollapsed=!show;
+    directory.hidden=libraryCollapsed;
+    layout.classList.toggle('native-focused',libraryCollapsed);
+    libraryToggle.setAttribute('aria-expanded',String(show));
+    libraryToggle.querySelector('span').textContent=show?'收起文件目录':'展开文件目录';
+  }
+  libraryToggle.onclick=()=>showLibrary(libraryCollapsed);
+  $('[data-native-start]').onclick=()=>act('new').click();
   let word=null;
   const outline=bindDocumentOutline($('.native-outline'),body,format,()=>word);
   let draftRevision=0;
   let upload=null;
   const importField = $('[data-native-import]');
   const act = action => $('[data-native-action="' + action + '"]');
+  act('word-format').addEventListener('pointerdown',event=>event.preventDefault());
   let documents = [];
   let cursor = null;
   let selected = null;
   let draftId = '';
   let busy = false;
+  let saving = false;
   let dirty = false;
   let conflict = false;
   let loadingList = false;
@@ -81,6 +99,23 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     drawList();update();
     void loadList();
   }});
+  const libraryMenu=bindLibraryMenu(entries,{
+    available:id=>!busy && documents.some(doc=>doc.id===id),
+    async choose(action,id){
+      const doc=documents.find(item=>item.id===id);
+      if(!doc || busy)return;
+      if(action==='move')return folders.moveDocument(doc);
+      if(action==='link'){
+        const url=new URL('./',location.href);
+        url.searchParams.set('document',id);url.hash='documents';
+        try{await navigator.clipboard.writeText(url.href);toast?.('已复制组织内文档链接');}
+        catch{window.prompt('复制组织内文档链接',url.href);}
+        return;
+      }
+      if(id!==selected?.id && (!mayLeave() || !await open(id)))return;
+      if(action==='rename'){title.focus();title.select();}
+    }
+  });
 
   function onDocumentMoved(id,to,name) {
     ++listGeneration;
@@ -115,6 +150,9 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
       observer.disconnect();
+      textActions.destroy();
+      libraryMenu.destroy();
+      outline.destroy?.();
       disposeWord();
       window.removeEventListener('beforeunload', beforeUnload);
     }
@@ -130,7 +168,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       size.textContent=bytes.toLocaleString('zh-CN')+' / 49,152 字节'+(bytes>byteLimit?'，请缩短正文后保存。':'');
     }
     size.classList.toggle('native-over', bytes > byteLimit);
-    $('[data-native-state]').textContent = dirty ? '有未保存的修改' : selected ? '已保存 · 版本 ' + selected.version : '新草稿';
+    $('[data-native-state]').textContent = saving ? '正在保存…' : conflict ? '保存冲突 · 草稿已保留' : dirty ? '有未保存的修改' : selected ? '已保存 · 版本 ' + selected.version : '新草稿';
     $('[data-native-conflict]').hidden = !conflict;
     act('reload').hidden = !selected;
     act('more').hidden = !cursor;
@@ -150,6 +188,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     syncUnload();
   }
   function drawList() {
+    libraryMenu.close();
     const fragment = document.createDocumentFragment();
     for (const doc of documents) {
       const row = document.createElement('button');
@@ -165,7 +204,11 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       move.type='button';move.className='native-entry-move';move.dataset.nativeMove=doc.id;
       move.textContent='移动';move.setAttribute('aria-label','移动文档「'+doc.title+'」');
       const entry=document.createElement('div');
-      entry.className='native-entry-row';entry.append(row,move);fragment.append(entry);
+      const menu=document.createElement('button');
+      menu.type='button';menu.className='native-entry-more';menu.dataset.docMenu=doc.id;
+      menu.innerHTML=icon('more');menu.setAttribute('aria-label','更多操作：'+doc.title);
+      menu.setAttribute('aria-haspopup','menu');
+      entry.className='native-entry-row';entry.append(row,move,menu);fragment.append(entry);
     }
     if (!documents.length) {
       const empty = document.createElement('p');
@@ -182,10 +225,14 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   }
   function clearEditor() {
     disposeWord();selected=null;draftId='';dirty=conflict=false;
-    form.reset();form.hidden=true;
+    textActions.dismiss();form.reset();form.hidden=true;
+    outline.refresh({reset:true});libraryToggle.hidden=true;showLibrary(true);
     $('[data-native-empty]').hidden=false;
   }
-  function openEditor(doc, imported) {
+  function openEditor(doc, imported, resetOutline=true) {
+    textActions.dismiss();
+    if(form.hidden && matchMedia('(max-width:700px)').matches)showLibrary(false);
+    libraryToggle.hidden=false;
     selected = doc;
     draftId = doc ? '' : crypto.randomUUID();
     dirty = !!imported;
@@ -196,10 +243,11 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     title.value = doc?.title ?? imported?.title ?? '';
     body.value = doc?.content ?? imported?.body ?? '';
     format.value = doc?.format || imported?.format || 'text';
-    outline.refresh();
+    outline.refresh({reset:resetOutline});
     format.closest('label').hidden=!!word;
     body.closest('label').hidden=!!word;
     $('[data-native-word-label]').hidden=!word;
+    act('word-format').hidden=!word;
     const downloadFormat=$('[data-native-format]');
     downloadFormat.hidden=!!word;
     downloadFormat.value=word?'docx':format.value==='markdown'?'md':'txt';
@@ -236,6 +284,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     if(!host.isConnected){api.destroy();return;}
     oldWord?.api.destroy();oldWord?.mount.remove();
     word={api,mount,source:bytes,modified:false};upload=null;draftRevision++;
+    if(wasHidden && matchMedia('(max-width:700px)').matches)showLibrary(false);
     openEditor(doc,imported);
     active=true;
   }
@@ -280,14 +329,15 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       }
     }
   }
-  async function run(operation) {
+  async function run(operation, isSave=false) {
     if (busy) return;
     busy = true;
+    saving = isSave;
     notice.textContent = '';
     update();
     try { await operation(); }
     catch (error) { if (host.isConnected) notice.textContent = error.message || '操作未完成，请重试。'; }
-    finally { busy = false; if (host.isConnected) update(); }
+    finally { busy = saving = false; if (host.isConnected) update(); }
   }
   async function open(id,fromLink=false) {
     let opened = false;
@@ -315,6 +365,8 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       notice.textContent = '正文超过 48 KiB，请缩短正文或下载当前草稿。';
       return;
     }
+    const input=[title,body].includes(document.activeElement)?document.activeElement:null;
+    const caret=input && {start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection,scroll:input.scrollTop};
     await run(async () => {
       const create = !selected || copy;
       const payload = {title:cleanTitle, format:format.value, content:body.value};
@@ -348,12 +400,24 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       if (!host.isConnected) return;
       ++listGeneration;
       documents = [doc, ...documents.filter(d => d.id !== doc.id)];
-      openEditor(doc);
+      openEditor(doc,undefined,false);
       toast?.(copy ? '已另存为新文档' : '文档已保存');
-    });
+    },true);
+    if(input?.isConnected && document.activeElement===document.body && !form.hidden){
+      input.focus({preventScroll:true});
+      input.setSelectionRange(caret.start,caret.end,caret.direction);
+      input.scrollTop=caret.scroll;
+    }
   }
 
   host.addEventListener('qiwu:beforeleave', event => { if (!mayLeave()) event.preventDefault(); });
+  host.addEventListener('keydown',event=>{
+    if(!form.hidden && !wordHost.contains(event.target) && !event.defaultPrevented && !event.isComposing &&
+       (event.ctrlKey||event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase()==='s'){
+      event.preventDefault();
+      if(!act('save').disabled)form.requestSubmit();
+    }
+  });
   form.addEventListener('input', event => {
     if(event.target===body || event.target===format)outline.refresh();
     if (event.target === title) title.setCustomValidity('');
@@ -406,6 +470,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       case 'new-text':
         if (mayLeave()) { disposeWord();openEditor(null); title.focus(); }
         break;
+      case 'word-format': word?.api.openQuickFormat(target);break;
       case 'import': importField.click(); break;
       case 'reload':
         if (selected && mayLeave()) await open(selected.id);

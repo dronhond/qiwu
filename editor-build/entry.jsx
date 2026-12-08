@@ -5,7 +5,9 @@ import {goToHeading} from '@docx-editor.dev/core/editor';
 import {zhCN} from '@docx-editor.dev/i18n';
 import {setHarfBuzzWasmUrl} from '@docx-editor.dev/core/layout';
 import harfBuzzWasm from '@docx-editor.dev/core/harfbuzz.wasm';
+import {bindQuickFormat} from './quick-format.js';
 import '@docx-editor.dev/core/styles/editor.css';
+import './quick-format.css';
 
 setHarfBuzzWasmUrl(new URL(harfBuzzWasm,import.meta.url));
 
@@ -23,8 +25,8 @@ export function startEditor(container,{bytes,onChange,onSave,onOpen}) {
   return new Promise((resolve,reject)=>{
     const root=createRoot(container);
     const ref=React.createRef();
-    let ready=false,disposed=false;
-    const destroy=()=>{if(!disposed){disposed=true;root.unmount();}};
+    let ready=false,disposed=false,quick=null;
+    const destroy=()=>{if(!disposed){disposed=true;quick?.destroy();root.unmount();}};
     function fail(error){
       if(ready||disposed)return;
       clearTimeout(timer);
@@ -32,17 +34,34 @@ export function startEditor(container,{bytes,onChange,onSave,onOpen}) {
       reject(error);
     }
     const timer=setTimeout(()=>fail(Error('排版编辑器未能打开这份文档，请重试。')),45000);
+    const Menu=DocxEditor.ContextMenu;
+    const contextRows=<Menu.Start>
+      <Menu.Submenu label="快速格式">
+        <Menu.Slot slotId="text.bold"/><Menu.Slot slotId="text.italic"/><Menu.Slot slotId="text.underline"/>
+        <Menu.Separator/><Menu.Slot slotId="list.bullet"/><Menu.Slot slotId="list.numbered"/>
+        <Menu.Separator/><Menu.Slot slotId="format.clear"/>
+      </Menu.Submenu>
+      <Menu.Separator/>
+    </Menu.Start>;
     root.render(<EditorBoundary onFailure={fail}><DocxEditor ref={ref} document={bytes||'blank'}
       mode="edit" colorMode="light" i18n={zhCN} locale="zh-CN" navigation={false}
       zoomMode="auto" menu={{reportIssue:false}} fontNotice={false}
+      contextMenu={{children:contextRows,className:'qiwu-word-context',onOpenChange:open=>{if(open)quick?.close();}}}
       onOpen={onOpen} onSave={onSave} renderOpenFailureActions={()=> <OpenFailure fail={fail}/>}
       onChange={change=>{if(ready && !disposed)onChange?.(change);}}
       onReady={()=>{
         if(disposed || ready)return;
+        const editor=ref.current.getEditor();
+        quick=bindQuickFormat(container,editor);
         clearTimeout(timer);ready=true;
         resolve({destroy,
-          getOutline:()=>ref.current.getEditor().getOutline(),
-          jumpToHeading:id=>goToHeading(ref.current.getEditor(),id),
+          openQuickFormat:button=>quick.open(button),
+          getOutline:()=>editor.getOutline(),
+          getOutlineParagraphs:()=>editor.getParagraphs(),
+          getOutlineScale:()=>editor.getRenderScale(),
+          getCaretBlock:()=>editor.getSelectionRange()?.head.blockId,
+          onCaretChange:fn=>editor.on('selectionChange',fn),
+          jumpToHeading:id=>goToHeading(editor,id),
           async exportDocx(){
           const buffer=await ref.current?.save();
           if(!buffer?.byteLength)throw Error('文档正在打开，请稍后再保存。');
