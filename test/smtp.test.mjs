@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import tls from 'node:tls';
 import {Duplex} from 'node:stream';
-import {smtpTransaction} from '../server/smtp.mjs';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {localSettings} from '../server/local-settings.mjs';
+import {emailReady} from '../server/email-provider.mjs';
+import {smtpSender,smtpTransaction} from '../server/smtp.mjs';
 import {nodeSmtpConnect} from '../server/smtp-node.mjs';
 import {sendEmailCode} from '../server/email-provider.mjs';
 
@@ -10,7 +15,7 @@ const config={QIWU_SMTP_HOST:'smtp.example.test',QIWU_SMTP_PORT:'465',QIWU_SMTP_
   QIWU_SMTP_FROM:'sender@example.test',QIWU_SMTP_PASSWORD:'fixture-password'};
 const message={to:'recipient@example.test',code:'001204',purpose:'register'};
 const enc=new TextEncoder();
-function server(mechanism='LOGIN',overrides={}) {
+function server(mechanism='LOGIN',overrides={},profile=config) {
   let input,ended=false, authStep=0;
   const commands=[];
   function send(value) {
@@ -32,10 +37,10 @@ function server(mechanism='LOGIN',overrides={}) {
     if(verb==='AUTH'){authStep=1;return send('334 \r\n');}
     if(authStep){
       if(mechanism==='LOGIN' && authStep===1){
-        assert.equal(atob(data),config.QIWU_SMTP_USER);authStep++;
+        assert.equal(atob(data),profile.QIWU_SMTP_USER);authStep++;
         return send('334 UGFzc3dvcmQ6\r\n');
       }
-      const expected=mechanism==='LOGIN'?config.QIWU_SMTP_PASSWORD:'\0'+config.QIWU_SMTP_USER+'\0'+config.QIWU_SMTP_PASSWORD;
+      const expected=mechanism==='LOGIN'?profile.QIWU_SMTP_PASSWORD:'\0'+profile.QIWU_SMTP_USER+'\0'+profile.QIWU_SMTP_PASSWORD;
       assert.equal(atob(data),expected);authStep=0;
       return send('235 authenticated\r\n');
     }
@@ -140,4 +145,126 @@ test('Node transport validates certificates and SNI for the intended server befo
   link.close();
   assert.ok(socket.destroyed);
   assert.throws(()=>nodeSmtpConnect({...config,QIWU_SMTP_PORT:'25'}),/465/);
+});
+
+const backup={...config,QIWU_SMTP_HOST:'smtp.secondary.test',QIWU_SMTP_USER:'other@secondary.test',
+  QIWU_SMTP_FROM:'other@secondary.test',QIWU_SMTP_PASSWORD:'other-fixture-password'};
+
+test('backup authenticates separately, sends the same code, and primary recovery follows cooldown',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:1000000});
+  const calls=[];
+  const send=smtpSender(config,backup,profile=>{
+    const response=!calls.length?{AUTH:'535 authentication rejected\r\n'}:{};
+    const mock=server('LOGIN',response,profile);
+    calls.push({profile,commands:mock.commands});
+    return mock.connect();
+  });
+  await send(message);
+  assert.deepEqual(calls.map(c=>c.profile),[config,backup]);
+  assert.equal(calls[0].commands.some(c=>c.startsWith('MAIL ')),false);
+  assert.ok(calls[1].commands.includes('MAIL FROM:<other@secondary.test>'));
+  const data=calls[1].commands.find(c=>c.startsWith('Date:'));
+  assert.match(Buffer.from(data.split('\r\n\r\n')[1],'base64').toString(),/001204/);
+  await send(message);
+  assert.deepEqual(calls.map(c=>c.profile),[config,backup,backup]);
+  t.mock.timers.tick(300001);
+  await send(message);
+  assert.deepEqual(calls.map(c=>c.profile),[config,backup,backup,config]);
+});
+
+test('an outage before the envelope fails over, including a stalled TLS handshake',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let closed=false;
+  const send=smtpSender(config,backup,profile=>{
+    if(profile===config)return {opened:new Promise(()=>{}),close(){closed=true;}};
+    return server('PLAIN',{},backup).connect();
+  });
+  const delivery=send(message);
+  await Promise.resolve();
+  t.mock.timers.tick(12001);
+  await delivery;
+  assert.ok(closed);
+  for(const response of [{EHLO:null},{AUTH:'454 authentication unavailable\r\n'}]){
+    const calls=[];
+    await smtpSender(config,backup,profile=>{
+      calls.push(profile);
+      return server('LOGIN',profile===config?response:{},profile).connect();
+    })(message);
+    assert.deepEqual(calls,[config,backup]);
+  }
+});
+
+test('SMTP fallback never replays an envelope, rejected content, missing acknowledgement or accepted mail',async()=>{
+  for(const response of [{MAIL:'451 unavailable\r\n'},{RCPT:'550 rejected\r\n'},{DATA:'451 rejected\r\n'},
+    {'Date:':'451 not accepted\r\n'},{'Date:':null},{QUIT:null}]){
+    const calls=[];
+    const send=smtpSender(config,backup,profile=>{
+      calls.push(profile);
+      return server('LOGIN',response,profile).connect();
+    });
+    if('QUIT' in response)await send(message);
+    else await assert.rejects(send(message));
+    assert.deepEqual(calls,[config]);
+  }
+});
+
+test('partial and duplicate profiles cannot cause a second authentication attempt',async()=>{
+  for(const profile of [undefined,config,{...backup,QIWU_SMTP_PASSWORD:''},{...backup,QIWU_SMTP_PORT:'587'}]){
+    let count=0;
+    const send=smtpSender(config,profile,()=>{count++;return server('LOGIN',{AUTH:'535 refused\r\n'}).connect();});
+    await assert.rejects(send(message),{code:'smtp_auth_rejected'});
+    assert.equal(count,1);
+  }
+});
+
+test('single account pauses rejected logins and reports only a sanitized alert',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:1});
+  const warn=t.mock.method(console,'warn',()=>{});
+  let attempts=0;
+  const send=smtpSender(config,null,()=>{
+    attempts++;
+    return server('LOGIN',attempts===4?{}:{AUTH:'535 private server diagnostic\r\n'}).connect();
+  });
+  await assert.rejects(send(message),{code:'smtp_auth_rejected'});
+  t.mock.timers.tick(59999);
+  await assert.rejects(send(message),{code:'smtp_auth_rejected'});
+  assert.equal(attempts,1);
+  assert.deepEqual(warn.mock.calls.map(call=>call.arguments),[['SMTP','primary','authentication rejected (535)']]);
+  t.mock.timers.tick(1);
+  for(const delay of [120000,300000]){
+    await assert.rejects(send(message),{code:'smtp_auth_rejected'});
+    const count=attempts;
+    t.mock.timers.tick(delay-1);
+    await assert.rejects(send(message),{code:'smtp_auth_rejected'});
+    assert.equal(attempts,count);
+    t.mock.timers.tick(1);
+  }
+  await send(message);
+  assert.equal(attempts,4);
+  await assert.rejects(send(message),{code:'smtp_auth_rejected'});
+  t.mock.timers.tick(60000);
+  await assert.rejects(send(message),{code:'smtp_auth_rejected'});
+  assert.equal(attempts,6);
+});
+
+test('gateway can start with a valid backup alone and keeps the relay key',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'qiwu-smtp-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  await mkdir(join(dir,'.settings'));
+  const inherited=Object.keys(process.env).filter(name=>/^QIWU_(SMTP_|MAIL_RELAY_KEY)/i.test(name));
+  for(const name of inherited){
+    const value=process.env[name];
+    delete process.env[name];
+    t.after(()=>{process.env[name]=value;});
+  }
+  const settings={QIWU_SMTP_HOST:'incomplete.test',QIWU_MAIL_RELAY_KEY:'test-relay'};
+  for(const [key,value] of Object.entries(backup))settings[key.replace('SMTP_','SMTP_BACKUP_')]=value;
+  settings.QIWU_SMTP_BACKUP_PORT=465;
+  await writeFile(join(dir,'.settings','mail.json'),'\uFEFF'+JSON.stringify(settings));
+  const env=await localSettings(dir);
+  assert.equal(emailReady(env),true);
+  assert.equal(env.QIWU_SMTP_USER,backup.QIWU_SMTP_USER);
+  assert.equal(env.QIWU_SMTP_PORT,'465');
+  assert.equal(env.QIWU_MAIL_RELAY_KEY,'test-relay');
+  assert.equal(env.QIWU_SMTP_BACKUP_PASSWORD,undefined);
 });

@@ -50,7 +50,7 @@ function replyReader(reader) {
         if(end>=0 && end<=2048)break;
         if(buffer.length>2048)throw new SmtpError('SMTP 响应格式无效。');
         const {value,done}=await reader.read();
-        if(done)throw new SmtpError('SMTP 连接已断开。');
+        if(done)throw Object.assign(new SmtpError('SMTP 连接已断开。'),{disconnected:true});
         if(value.byteLength>65536)throw new SmtpError('SMTP 响应过长。');
         buffer+=decoder.decode(value,{stream:true});
       }
@@ -64,6 +64,7 @@ function replyReader(reader) {
       // Reply text may echo addresses or diagnostics. Only return the status to callers.
       if(!allowed.includes(code)){
         const failure=new SmtpError('SMTP '+stage+'失败 ('+code+')。');
+        failure.temporary=code>=400 && code<500;
         if(stage==='认证' && code===535)failure.code=smtpAuthRejected;
         throw failure;
       }
@@ -73,15 +74,20 @@ function replyReader(reader) {
   };
 }
 
-export async function smtpTransaction(config,connect,message) {
+export function validSmtpConfig(config) {
+  if(!config)return false;
   const host=config.QIWU_SMTP_HOST, from=config.QIWU_SMTP_FROM;
   const user=config.QIWU_SMTP_USER, password=config.QIWU_SMTP_PASSWORD;
-  if(!domainName(host) || String(config.QIWU_SMTP_PORT||'465')!=='465' || !mailbox(from) ||
-      typeof user!=='string' || !user || user.length>254 || /[\x00-\x1f\x7f]/.test(user) ||
-      typeof password!=='string' || !password || password.length>512 || /[\x00-\x1f\x7f]/.test(password))
-    throw Error('SMTP 配置无效。');
+  return domainName(host) && String(config.QIWU_SMTP_PORT||'465')==='465' && mailbox(from) &&
+    typeof user==='string' && user.length>0 && user.length<=254 && !/[\x00-\x1f\x7f]/.test(user) &&
+    typeof password==='string' && password.length>0 && password.length<=512 && !/[\x00-\x1f\x7f]/.test(password);
+}
+
+export async function smtpTransaction(config,connect,message,timeout=timeoutMs) {
+  if(!validSmtpConfig(config))throw Error('SMTP 配置无效。');
+  const from=config.QIWU_SMTP_FROM,user=config.QIWU_SMTP_USER,password=config.QIWU_SMTP_PASSWORD;
   const data=message===null?null:makeMail(from,message);
-  let socket,expired=false,accepted=false,timer;
+  let socket,expired=false,accepted=false,timer,envelopeStarted=false;
   function close() {
     if(!socket)return;
     try{Promise.resolve(socket.close()).catch(()=>{});}catch{}
@@ -93,7 +99,10 @@ export async function smtpTransaction(config,connect,message) {
     await socket.opened;
     const reader=socket.readable.getReader(),writer=socket.writable.getWriter();
     const read=replyReader(reader);
-    const write=line=>writer.write(encoder.encode(line+'\r\n'));
+    const write=line=>{
+      if(expired)throw new SmtpError('SMTP 连接超时。');
+      return writer.write(encoder.encode(line+'\r\n'));
+    };
     const command=async(line,status,stage)=>{await write(line);return read(status,stage);};
     try {
       await read([220],'连接');
@@ -109,6 +118,8 @@ export async function smtpTransaction(config,connect,message) {
         await command(base64('\0'+user+'\0'+password),[235],'认证');
       }else throw new SmtpError('SMTP 服务器缺少所需的认证方式。');
       if(data!==null){
+        // Never replay a recipient, sender or content rejection with another account.
+        envelopeStarted=true;
         await command('MAIL FROM:<'+from+'>',[250],'发件');
         await command('RCPT TO:<'+message.to+'>',[250,251],'收件');
         await command('DATA',[354],'传输');
@@ -123,13 +134,51 @@ export async function smtpTransaction(config,connect,message) {
       writer.releaseLock();
     }
   }
-  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{expired=true;reject(new SmtpError('SMTP 连接超时。'));},timeoutMs);});
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{expired=true;reject(new SmtpError('SMTP 连接超时。'));},timeout);});
   try{await Promise.race([run(),deadline]);}
   catch(error){
     if(!accepted){
       // Transport errors can include external text, addresses or credentials.
-      if(error instanceof SmtpError)throw error;
-      throw Error('SMTP 传输失败。');
+      const failure=error instanceof SmtpError?error:new SmtpError('SMTP 传输失败。');
+      const network=['ETIMEDOUT','EAI_AGAIN','ECONNREFUSED','ECONNRESET','EHOSTUNREACH','ENETUNREACH','EPIPE'];
+      failure.canFailover=!envelopeStarted && (expired || failure.disconnected || failure.temporary ||
+        failure.code===smtpAuthRejected || network.includes(error?.code));
+      throw failure;
     }
   }finally{clearTimeout(timer);close();}
+}
+
+// Each gateway keeps its own short-lived channel health state. No recipient,
+// message or credential is stored in that state.
+export function smtpSender(primary,backup,connect) {
+  const channelState=(name,config)=>({name,config,retryAt:0,lastFailure:null,authFailures:0});
+  const channels=[channelState('primary',primary)];
+  if(validSmtpConfig(backup) && (backup.QIWU_SMTP_HOST.toLowerCase()!==primary.QIWU_SMTP_HOST?.toLowerCase() ||
+      backup.QIWU_SMTP_USER.toLowerCase()!==primary.QIWU_SMTP_USER?.toLowerCase()))
+    channels.push(channelState('backup',backup));
+  return async message=>{
+    // Reserve time for both channels inside the relay's 30-second deadline.
+    const available=channels.filter(channel=>channel.retryAt<=Date.now());
+    if(!available.length)throw channels[0].lastFailure;
+    for(const channel of available){
+      try{
+        await smtpTransaction(channel.config,connect,message,available.length===2?12_000:timeoutMs);
+        channel.authFailures=0;
+        channel.retryAt=0;
+        channel.lastFailure=null;
+        return;
+      }catch(error){
+        if(!error.canFailover)throw error;
+        const auth=error.code===smtpAuthRejected;
+        if(channel.retryAt<=Date.now()){
+          console.warn('SMTP',channel.name,auth?'authentication rejected (535)':'temporarily unavailable');
+          channel.authFailures=auth?Math.min(channel.authFailures+1,3):0;
+          const authDelay=channels.length===1?[0,60_000,120_000,300_000][channel.authFailures]:300_000;
+          channel.retryAt=Date.now()+(auth?authDelay:30_000);
+        }
+        channel.lastFailure=error;
+        if(channel===available.at(-1))throw error;
+      }
+    }
+  };
 }

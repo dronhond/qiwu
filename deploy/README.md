@@ -77,6 +77,21 @@ Set-Location C:\QiwuStage\release-01
 
 已有私有 Sites 镜像可通过源站代发栖物验证码邮件。生成 32 个随机字节，Base64 编码后以 `QIWU_MAIL_RELAY_KEY` 保存在上述文件和镜像的托管密钥中。仅在镜像端配置 `QIWU_MAIL_RELAY_URL`，指向云服务器栖物挂载路径下的 `api/internal/verification-email`。两套账号目录各自独立。SMTP 邮箱授权码保存在云服务器。
 
+### 邮件故障切换和维护
+
+可在同一位置添加独立的备用发件账号，字段为 `QIWU_SMTP_BACKUP_HOST`、`QIWU_SMTP_BACKUP_PORT`、`QIWU_SMTP_BACKUP_USER`、`QIWU_SMTP_BACKUP_PASSWORD` 和 `QIWU_SMTP_BACKUP_FROM`。建议使用不同服务商，并验证两个发件地址均可投递。若主账号的配置不完整，程序会优先使用配置完整的备用账号。
+
+Windows 上已使用 `mail.json` 的管理员可以在解压后的源码目录运行以下命令。先核对认证目标，再在隐藏输入框中填写专用密码。检查仅验证 TLS 和登录，不能证明收件箱已收到邮件。更新通过认证后会短暂重启栖物任务，启动检查失败会恢复原配置。
+
+```powershell
+.\deploy\configure-mail.ps1 -Action Check
+.\deploy\configure-mail.ps1 -Action Renew
+.\deploy\configure-mail.ps1 -Action Backup
+.\deploy\configure-mail.ps1 -Action Primary
+```
+
+四个操作依次为检查现有账号、更新主邮箱授权码、配置备用账号和更换主账号。请单独运行需要的一项。单账号遇到 535 认证拒绝后，连续失败会依次暂停 1 分钟、2 分钟和 5 分钟，成功后重置。双账号模式下被拒的账号暂停 5 分钟。临时连接故障暂停 30 秒。仅在提交发件人之前遇到这些故障时尝试备用账号。一旦开始提交邮件，系统不会自动重发。监控服务端日志中的 `SMTP primary` 和 `SMTP backup` 告警，及时修复失效的账号。
+
 ## 备份、更新与回滚
 
 安排维护窗口，在没有上传和文档编辑请求时停止 `Qiwu-Portal`。把整个 `QIWU_DATA_DIR`（含隐藏的 `.settings`、账号记录、加密配置与 `master.key`）备份到独立、受同级 ACL 或加密保护的位置；另存 `C:\QiwuApp\active.json`、栖物源码版本、Caddy 配置和引用的路由文件。确认备份可读取后重启栖物。COS 对象按桶的版本控制和备份策略管理。

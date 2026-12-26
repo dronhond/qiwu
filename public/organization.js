@@ -19,12 +19,24 @@ const passInput=(key,label,current=false,required=true)=>input(key,label,'type="
 const fieldValues=form=>Object.fromEntries(new FormData(form));
 
 async function request(path,method='GET',body,scoped=false) {
-  let response;
+  // Leave time for the mail relay's 30-second deadline, including the response body.
+  const controller=path==='email/code'?new AbortController():null;
+  const signal=controller?.signal;
+  const timer=controller && setTimeout(()=>controller.abort(),40_000);
+  let response,result;
   try {
-    response=await (scoped?orgFetch:fetch)('./api/org/'+path,{method,cache:'no-store',credentials:'same-origin',redirect:'error',
+    response=await (scoped?orgFetch:fetch)('./api/org/'+path,{method,signal,cache:'no-store',credentials:'same-origin',redirect:'error',
       headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
-  } catch {throw Error('暂时无法连接组织服务，请检查网络后重试。');}
-  const result=await response.json().catch(()=>null);
+    result=await response.json();
+  } catch {
+    if(signal){
+      const cause=signal.aborted?'请求超时':'网络或服务响应异常';
+      throw Error(cause+'，无法确认验证码是否发出。请重新获取并使用最新验证码。');
+    }
+    if(!response)throw Error('暂时无法连接组织服务，请检查网络后重试。');
+  } finally {
+    if(controller)clearTimeout(timer);
+  }
   if(!response.ok || !result) throw Object.assign(Error(result?.error||'组织服务暂时不可用。'),{status:response.status,retryAfter:result?.retryAfter});
   return result;
 }
@@ -63,7 +75,7 @@ function emailFields() {
     '<div class="org-otp-row">'+input('code','邮箱验证码','type="text" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="6 位数字"')+
     '<button type="button" class="secondary-button" data-send-code>获取验证码</button></div><p class="org-email-message" role="status"></p>';
 }
-function connectEmail(form,purpose) {
+export function connectEmail(form,purpose) {
   const email=form.elements.email,code=form.elements.code,send=form.querySelector('[data-send-code]'),message=form.querySelector('.org-email-message');
   let sending=false,timer;
   const address=()=>email.value.trim().toLowerCase();

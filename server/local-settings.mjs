@@ -1,7 +1,7 @@
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {mkdir, readFile, writeFile, rename, unlink} from 'node:fs/promises';
 import {join} from 'node:path';
-import {smtpTransaction} from './smtp.mjs';
+import {smtpSender, validSmtpConfig} from './smtp.mjs';
 import {nodeSmtpConnect} from './smtp-node.mjs';
 
 // The local preview listens on loopback. Keep configuration separate from the user's asset namespace.
@@ -57,15 +57,22 @@ export async function localSettings(root) {
     catch (error) {if(error.code!=='EEXIST')throw error;}
     bootstrap=(await readFile(path,'utf8')).trim();
   }
-  const mailKeys=['QIWU_SMTP_HOST','QIWU_SMTP_PORT','QIWU_SMTP_USER','QIWU_SMTP_PASSWORD','QIWU_SMTP_FROM','QIWU_MAIL_RELAY_KEY'];
   let configured={};
   try { configured=JSON.parse((await readFile(join(dir,'mail.json'),'utf8')).replace(/^\uFEFF/,'')); }
   catch(error){ if(error.code!=='ENOENT')console.error('邮件服务配置文件读取失败，请检查 mail.json。'); }
-  const mail={};
-  for(const name of mailKeys) {
-    const value=process.env[name]||configured?.[name];
-    if(typeof value==='string' && value.length)mail[name]=value;
+  function profile(prefix) {
+    const smtp={};
+    for(const field of ['HOST','PORT','USER','PASSWORD','FROM']) {
+      const name=prefix+field;
+      const value=process.env[name]||configured?.[name];
+      if(typeof value==='string' && value.length)smtp['QIWU_SMTP_'+field]=value;
+      if(field==='PORT' && typeof value==='number')smtp.QIWU_SMTP_PORT=String(value);
+    }
+    return smtp;
   }
-  return {...mail,QIWU_SEND_MAIL:message=>smtpTransaction(mail,nodeSmtpConnect,message),
+  const primary=profile('QIWU_SMTP_'),backup=profile('QIWU_SMTP_BACKUP_');
+  const mail=validSmtpConfig(primary)?primary:backup;
+  const relayKey=process.env.QIWU_MAIL_RELAY_KEY||configured?.QIWU_MAIL_RELAY_KEY;
+  return {...mail,QIWU_MAIL_RELAY_KEY:relayKey,QIWU_SEND_MAIL:smtpSender(mail,backup,nodeSmtpConnect),
     QIWU_CONFIG_KEY:key,QIWU_BOOTSTRAP_PASSWORD:bootstrap,SETTINGS:settings};
 }
