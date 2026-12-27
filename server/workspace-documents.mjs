@@ -1,5 +1,6 @@
 import {readConnection,writeConnection,isConfigAdmin,SettingError,connectionOrg} from './configuration.mjs';
 import {readDocumentCatalog,writeDocumentCatalog,requireDocumentFolder,documentFolderRoutes} from './document-folders.mjs';
+import {documentCollaboration,retireDocumentRoom} from './doc-collaboration.mjs';
 import {wordChunkSize,wordMaxSize,stageWordPart,checkWordParts,readWordPackage,readWordPiece,clearWordParts,validateWordManifest,planWordParts,missingWordParts} from './word-parts.mjs';
 
 const root='/api/workspace-documents';
@@ -13,18 +14,18 @@ const fail=(status,message)=>{throw new SettingError(status,message);};
 function reply(data,status=200) {
   return Response.json(data,{status,headers:{'Cache-Control':'private, no-store','Vary':'Cookie, X-Qiwu-Organization','X-Content-Type-Options':'nosniff'}});
 }
-async function form(request,allowed) {
+async function form(request,allowed,limit=bodyLimit) {
   if(request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')fail(415,'请以 JSON 提交文档。');
-  if(Number(request.headers.get('Content-Length'))>bodyLimit)fail(413,'文档过大。');
+  if(Number(request.headers.get('Content-Length'))>limit)fail(413,'文档过大。');
   const reader=request.body?.getReader();
   if(!reader)fail(400,'缺少文档信息。');
-  const bytes=new Uint8Array(bodyLimit);
+  const bytes=new Uint8Array(limit);
   let length=0;
   try{
     for(;;){
       const {done,value}=await reader.read();
       if(done)break;
-      if(length+value.length>bodyLimit){void reader.cancel().catch(()=>{});fail(413,'文档过大。');}
+      if(length+value.length>limit){void reader.cancel().catch(()=>{});fail(413,'文档过大。');}
       bytes.set(value,length);length+=value.length;
     }
   }finally{reader.releaseLock();}
@@ -283,6 +284,11 @@ export async function workspaceDocumentRoutes(request,env) {
     }
     if(!uuid.test(id))fail(404,'文档不存在。');
     const key=docKey(id);
+    if(slash>=0 && route.slice(slash+1)==='collaboration'){
+      if(method!=='POST')fail(405,'请使用 POST 同步批注。');
+      const data=await form(request,['action','tabId','id','threadId','anchor','text','resolved','since'],12*1024);
+      return reply(await documentCollaboration(env,id,actor,admin,data));
+    }
     const {value:doc,revision}=await readConnection(env,key);
     if(slash>=0)return await wordRoute(request,env,id,route.slice(slash+1),actor,admin,doc,revision);
     if(!doc||(!doc.version || doc.deleted) && method!=='DELETE')fail(404,'文档不存在。');
@@ -303,7 +309,11 @@ export async function workspaceDocumentRoutes(request,env) {
     if(data.version!==doc.version)fail(409,changed);
     if(method==='DELETE'){
       // Retain a tombstone so a delayed creation retry cannot resurrect the ID.
-      if(!doc.deleted)await writeConnection(env,key,{id,deleted:true,version:doc.version,createdBy:doc.createdBy,partCounts:doc.partCounts},revision);
+      if(!doc.deleted){
+        await retireDocumentRoom(env,id,false);
+        await writeConnection(env,key,{id,deleted:true,version:doc.version,createdBy:doc.createdBy,partCounts:doc.partCounts},revision);
+      }
+      await retireDocumentRoom(env,id,true);
       await clearWordParts(env,id,doc.partCounts);
       if(doc.partCounts)await trackDraft(env,id,false);
       await catalogEntry(env,id,false);

@@ -74,7 +74,8 @@ export async function portal(request, env) {
         return await docConsentRoutes(verified,scoped,member);
       return await documentAccessRoutes(verified,scoped);
     }
-    if (workspaceDocs) return await workspaceDocumentRoutes(verified,scoped);
+    if (workspaceDocs) return await workspaceDocumentRoutes(verified,{...scoped,
+      QIWU_ACTOR_NAME:member.displayName,QIWU_ACTOR_POSITION:member.position});
     if (feishuDocs) {
       const suffix=url.pathname.slice('/api/feishu'.length);
       return suffix==='/files' || suffix==='/create'

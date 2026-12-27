@@ -7,7 +7,7 @@ const marks=[
 ];
 const commonStyles={Normal:'正文',Title:'文档标题',Subtitle:'副标题',Quote:'引用',Caption:'题注',NoSpacing:'无间距',ListParagraph:'列表段落'};
 
-export function bindQuickFormat(container,editor) {
+export function bindQuickFormat(container,editor,addComment) {
   const doc=container.ownerDocument;
   const win=doc.defaultView;
   const lifetime=new AbortController();
@@ -50,6 +50,10 @@ export function bindQuickFormat(container,editor) {
   for(const [text,label,mark] of marks)add(text,label,{type:'toggleMark',mark},mark);
   add('高亮','黄色高亮',commandForSlotValue('text.highlight','yellow'));
   add('清除','清除格式',{type:'clearFormatting'});
+  const comment=doc.createElement('button');
+  comment.type='button';comment.textContent='批注';comment.title='添加批注';
+  comment.onclick=()=>{addComment();close();};
+  bar.append(comment);
   const more=doc.createElement('button');
   more.type='button';more.textContent='⋯';more.title='更多编辑操作';
   more.setAttribute('aria-label',more.title);more.setAttribute('aria-haspopup','menu');

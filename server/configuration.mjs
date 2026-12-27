@@ -98,6 +98,11 @@ export async function writeConnection(env, name, value, revision) {
   return writePath(env, connectionPath(env, name), value, revision);
 }
 
+// Only for immutable records that have already been unlinked from their parent.
+export async function discardConnections(env,names) {
+  if(names.length)await settingStore(env).delete(names.map(name=>connectionPath(env,name)));
+}
+
 async function writePath(env, path, value, revision) {
   const bucket = settingStore(env);
   checkRevision(revision);

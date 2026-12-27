@@ -2,7 +2,7 @@ const commands = {
   bold:['加粗','B'], italic:['斜体','I'], code:['行内代码','<>'],
   h1:['一级标题','H1'], h2:['二级标题','H2'], h3:['三级标题','H3'],
   list:['项目符号'], quote:['引用段落'], paragraph:['选择当前段落'], all:['全选'],
-  cut:['剪切'], copy:['复制'], paste:['粘贴'], more:['更多操作','•••']
+  cut:['剪切'], copy:['复制'], paste:['粘贴'], comment:['批注'], more:['更多操作','•••']
 };
 const headings = {h1:'# ',h2:'## ',h3:'### '};
 
@@ -87,8 +87,8 @@ export function bindTextEditActions(body,format,{notify}={}) {
     if(!usable())return;
     dismiss();mode=kind;point=anchor;
     const quick=kind==='quick',md=format.value==='markdown',selected=body.selectionStart!==body.selectionEnd;
-    const groups=quick ? [md?['bold','italic','code','h2','more']:['copy','cut','paragraph','more']] :
-      [...(md?[['bold','italic','code'],['h1','h2','h3','list','quote']]:[]),['cut','copy','paste'],['paragraph','all']];
+    const groups=quick ? [md?['bold','italic','code','h2','comment','more']:['copy','cut','paragraph','comment','more']] :
+      [...(md?[['bold','italic','code'],['h1','h2','h3','list','quote']]:[]),['cut','copy','paste'],['paragraph','all','comment']];
     popup.replaceChildren();popup.dataset.mode=kind;
     popup.setAttribute('role',quick?'toolbar':'menu');popup.setAttribute('aria-label',quick?'选区快捷操作':'文本编辑菜单');
     for(const items of groups){
@@ -126,6 +126,7 @@ export function bindTextEditActions(body,format,{notify}={}) {
     const start=body.selectionStart,end=body.selectionEnd;
     if(id==='more'){open('menu',point||triggerPoint(),keyboard);return;}
     dismiss();
+    if(id==='comment'){body.dispatchEvent(new CustomEvent('qiwu:add-comment',{bubbles:true}));return;}
     body.focus({preventScroll:true});
     if(id==='paragraph' || id==='all'){
       const range=id==='all'?[0,body.value.length]:linesOf(body.value,start,start);

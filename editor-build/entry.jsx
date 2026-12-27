@@ -35,7 +35,12 @@ export function startEditor(container,{bytes,onChange,onSave,onOpen}) {
     }
     const timer=setTimeout(()=>fail(Error('排版编辑器未能打开这份文档，请重试。')),45000);
     const Menu=DocxEditor.ContextMenu;
+    const addComment=()=>{
+      if(!ready || disposed || container.closest('[inert]'))return;
+      container.dispatchEvent(new CustomEvent('qiwu:add-comment',{bubbles:true}));
+    };
     const contextRows=<Menu.Start>
+      <Menu.Item label="批注" onSelect={addComment}/>
       <Menu.Submenu label="快速格式">
         <Menu.Slot slotId="text.bold"/><Menu.Slot slotId="text.italic"/><Menu.Slot slotId="text.underline"/>
         <Menu.Separator/><Menu.Slot slotId="list.bullet"/><Menu.Slot slotId="list.numbered"/>
@@ -52,12 +57,19 @@ export function startEditor(container,{bytes,onChange,onSave,onOpen}) {
       onReady={()=>{
         if(disposed || ready)return;
         const editor=ref.current.getEditor();
-        quick=bindQuickFormat(container,editor);
+        quick=bindQuickFormat(container,editor,addComment);
         clearTimeout(timer);ready=true;
         resolve({destroy,
           openQuickFormat:button=>quick.open(button),
           getOutline:()=>editor.getOutline(),
           getOutlineParagraphs:()=>editor.getParagraphs(),
+          getCommentSelection:()=>editor.getSelectionRange(),
+          selectCommentRange(range){
+            if(!editor.exec({type:'setSelection',range}).ok)return false;
+            editor.focus();
+            editor.scrollToBlock(range.anchor.blockId,{block:'centerIfNeeded'});
+            return true;
+          },
           getOutlineScale:()=>editor.getRenderScale(),
           getCaretBlock:()=>editor.getSelectionRange()?.head.blockId,
           onCaretChange:fn=>editor.on('selectionChange',fn),

@@ -5,6 +5,7 @@ import { bindDocumentFolders } from './document-folders.js';
 import { bindDocumentOutline } from './document-outline.js';
 import { bindTextEditActions } from './text-edit-actions.js';
 import { bindLibraryMenu } from './document-library-menu.js';
+import { bindDocumentCollaboration } from './document-collaboration.js';
 
 const byteLimit = 48 * 1024;
 const encoder = new TextEncoder();
@@ -91,6 +92,8 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   let listGeneration = 0;
   let controlsLocked;
   let beforeUnloadBound = false;
+  const collaboration=bindDocumentCollaboration({host,body,user,toast,word:()=>word,
+    busy:()=>busy,dirty:()=>dirty,changed:syncUnload,dismissTools:textActions.dismiss});
   const folders=bindDocumentFolders($('[data-native-folders]'),{user,mayLeave,onDocumentMoved,onNavigate(){
     ++listGeneration;
     clearEditor();
@@ -133,16 +136,17 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   }
 
   function beforeUnload(event) {
-    if (host.isConnected && !host.closest('[hidden]') && (dirty || busy)) {
+    if (host.isConnected && !host.closest('[hidden]') && (dirty || busy || collaboration.pending())) {
       event.preventDefault();
       event.returnValue = '';
     }
   }
   function syncUnload() {
-    if ((dirty || busy) && !beforeUnloadBound) {
+    const warn=dirty || busy || collaboration.pending();
+    if (warn && !beforeUnloadBound) {
       window.addEventListener('beforeunload', beforeUnload);
       beforeUnloadBound = true;
-    } else if (!dirty && !busy && beforeUnloadBound) {
+    } else if (!warn && beforeUnloadBound) {
       window.removeEventListener('beforeunload', beforeUnload);
       beforeUnloadBound = false;
     }
@@ -150,6 +154,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
       observer.disconnect();
+      collaboration.destroy();
       textActions.destroy();
       libraryMenu.destroy();
       outline.destroy?.();
@@ -160,6 +165,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   observer.observe(host.parentNode, {childList:true});
 
   function update() {
+    if(dirty)collaboration.clearHighlights();
     const bytes = word ? 0 : encoder.encode(body.value).byteLength;
     const size=$('[data-native-size]');
     if(word){
@@ -224,6 +230,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     wordHost.replaceChildren();wordHost.hidden=true;
   }
   function clearEditor() {
+    collaboration.setDocument(null);
     disposeWord();selected=null;draftId='';dirty=conflict=false;
     textActions.dismiss();form.reset();form.hidden=true;
     outline.refresh({reset:true});libraryToggle.hidden=true;showLibrary(true);
@@ -243,6 +250,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     title.value = doc?.title ?? imported?.title ?? '';
     body.value = doc?.content ?? imported?.body ?? '';
     format.value = doc?.format || imported?.format || 'text';
+    collaboration.setDocument(doc);
     outline.refresh({reset:resetOutline});
     format.closest('label').hidden=!!word;
     body.closest('label').hidden=!!word;
@@ -294,7 +302,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     return bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
   }
   function mayLeave() {
-    if (busy) return false;
+    if (busy || !collaboration.mayLeave()) return false;
     return !dirty || confirm('这份文档有未保存的修改，确认放弃当前草稿？');
   }
   async function loadList(more = false, includeFolders = false) {
@@ -475,7 +483,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
       case 'reload':
         if (selected && mayLeave()) await open(selected.id);
         break;
-      case 'save-copy': await save(true); break;
+      case 'save-copy': if(collaboration.mayLeave())await save(true); break;
       case 'move': if(selected)await folders.moveDocument(selected);break;
       case 'download':
         await run(async()=>{
@@ -485,7 +493,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
         });
         break;
       case 'delete':
-        if (!selected?.canDelete || !confirm('删除组织文档「' + selected.title + '」？' + (dirty ? '当前未保存的修改也会丢失。' : ''))) break;
+        if (!selected?.canDelete || !collaboration.mayLeave() || !confirm('删除组织文档「' + selected.title + '」及其中的批注？' + (dirty ? '当前未保存的修改也会丢失。' : ''))) break;
         await run(async () => {
           try { await request('/' + encodeURIComponent(selected.id),'DELETE',{version:selected.version}); }
           catch (error) { if (error.status === 409) conflict = true; throw error; }

@@ -12,7 +12,11 @@
 .text-edit-popup[data-mode="menu"] { width:15.25rem; }
 .text-edit-popup[data-mode="menu"] .text-edit-group { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; }
 .text-edit-popup[data-mode="menu"] .text-edit-group+.text-edit-group { border-top:1px solid var(--line); margin-top:4px; padding-top:4px; }
-.text-edit-popup[data-mode="menu"] .text-edit-group:last-child { grid-template-columns:2fr 1fr; }
+.text-edit-popup[data-mode="menu"] .text-edit-group:last-child { grid-template-columns:1.7fr 1fr 1fr; }
+.text-edit-popup [data-text-command="comment"] { color:var(--accent); font-weight:600; white-space:nowrap; }
+@media(max-width:380px) {
+  .text-edit-popup[data-mode="quick"] button { padding-inline:6px; white-space:nowrap; }
+}
 .text-edit-popup[data-mode="menu"] button { padding:5px 2px; }
 @media (pointer:coarse) {
   .text-edit-trigger,.text-edit-popup button { min-height:44px; }
