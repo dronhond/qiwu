@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {checkChatGPT} from '../public/chatgpt-discovery.js';
 
 function fixture(issuer,patch={}){
-  const server=issuer+'/mcp',metadata=issuer+'/.well-known/oauth-protected-resource';
+  const server=issuer+'/mcp',metadata=patch.legacy?issuer+'/.well-known/oauth-protected-resource':
+    new URL(server).origin+'/.well-known/oauth-protected-resource'+new URL(server).pathname;
   const discovery=new URL(issuer).origin+'/.well-known/oauth-authorization-server'+new URL(server).pathname.slice(0,-4);
   const calls=[];
   async function request(url,options){
@@ -33,6 +34,14 @@ test('ChatGPT checks use the mounted issuer and omit cookies, document IDs and c
       if(options.method==='POST')assert.equal(JSON.parse(options.body).method,'tools/list');
     }
   }
+});
+
+test('older Qiwu discovery links stay usable without following untrusted metadata URLs',async()=>{
+  const issuer='https://work.test/qiwu';
+  await checkChatGPT(issuer+'/',fixture(issuer,{legacy:true}).request);
+  const {request,calls}=fixture(issuer,{url:issuer+'/other'});
+  await assert.rejects(checkChatGPT(issuer+'/',request),/OAuth/);
+  assert.equal(calls.some(([url])=>url===issuer+'/other'),false);
 });
 
 test('ChatGPT checks reject unprotected endpoints, foreign metadata and incomplete OAuth discovery',async()=>{

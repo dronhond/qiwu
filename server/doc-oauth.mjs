@@ -22,7 +22,9 @@ function issuer(request,env){
   return origin+mount.slice(0,-1);
 }
 export function docProtectedMetadataURL(request,env){
-  return issuer(request,env)+'/.well-known/oauth-protected-resource';
+  // RFC 9728 places the well-known prefix before the full resource path.
+  const resource=new URL(issuer(request,env)+'/mcp');
+  return resource.origin+'/.well-known/oauth-protected-resource'+resource.pathname;
 }
 function base64url(bytes){
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');

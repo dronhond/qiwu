@@ -33,7 +33,8 @@ test('ChatGPT can discover OAuth from the browser without access to cookie-authe
     assert.equal((await call(path,'OPTIONS','https://other.example')).status,403);
   }
   const blocked=await call('/mcp','POST');
-  assert.equal(blocked.status,401);assert.match(blocked.headers.get('www-authenticate'),/resource_metadata=/);
+  assert.equal(blocked.status,401);
+  assert.ok(blocked.headers.get('www-authenticate').includes('resource_metadata="'+origin+'/.well-known/oauth-protected-resource/qiwu/mcp"'));
   assert.equal(blocked.headers.get('access-control-expose-headers'),'WWW-Authenticate');
   assert.equal(blocked.headers.get('access-control-allow-origin'),browser);
   for(const path of ['/api/doc-access/approve','/api/org/session','/oauth/authorize']){

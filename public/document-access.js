@@ -1,5 +1,6 @@
 import {orgFetch} from './org-context.js';
 import {checkChatGPT} from './chatgpt-discovery.js';
+import {chatGPTScopes,registerChatGPTClient,validChatGPTCallback} from './chatgpt-manual.js';
 
 export const consentRequest=()=>new URLSearchParams(location.search).get('qiwu_consent');
 
@@ -39,9 +40,9 @@ function notice(){
   node.setAttribute('role','status');
   return node;
 }
-function addressField(label,value){
+function addressField(label,value,type='url'){
   const field=el('label',label,'access-field'),input=el('input');
-  input.type='url';input.readOnly=true;input.value=value;field.append(input);
+  input.type=type;input.readOnly=true;input.value=value;field.append(input);
   return field;
 }
 function icon(id) {
@@ -58,6 +59,72 @@ function external(label,href,style='secondary-button'){
 const plugins='https://chatgpt.com/plugins';
 function launchSetup(){
   window.open(plugins,'_blank','noopener,noreferrer');
+}
+function manualSetup({server,oauth},retry){
+  const details=el('details',undefined,'gpt-advanced');
+  const field=el('label','ChatGPT 回调 URL','access-field'),callback=el('input');
+  callback.type='text';callback.inputMode='url';callback.autocomplete='off';
+  callback.spellcheck=false;callback.autocapitalize='none';callback.dataset.gptCallback='';
+  callback.placeholder='粘贴 https://chatgpt.com/…';
+  field.append(callback);
+  const generate=button('生成客户端 ID',register,'primary-button');
+  generate.dataset.registerClient='';
+  const result=el('div',undefined,'gpt-address');
+  const client=addressField('OAuth 客户端 ID','','text'),id=client.querySelector('input');
+  id.dataset.clientId='';id.autocomplete='off';
+  const copy=button('复制 ID',copyId);
+  copy.dataset.copyClientId='';
+  result.append(client,copy);result.hidden=true;
+  const status=notice();
+  status.dataset.registerStatus='';status.id='gpt-register-status';
+  callback.setAttribute('aria-describedby',status.id);
+
+  // Editing the callback invalidates both the visible ID and any pending result.
+  let revision=0;
+  callback.oninput=()=>{
+    revision++;
+    callback.removeAttribute('aria-invalid');
+    id.value='';result.hidden=true;status.textContent='';status.dataset.tone='';
+    generate.hidden=false;generate.disabled=false;
+  };
+  async function register(){
+    const current=revision,url=callback.value;
+    if(!validChatGPTCallback(url)){
+      status.dataset.tone='bad';status.textContent='请原样粘贴 ChatGPT 显示的回调 URL，不要添加空格、参数或末尾斜杠。';
+      callback.setAttribute('aria-invalid','true');callback.focus();return;
+    }
+    generate.disabled=true;status.dataset.tone='';status.textContent='正在注册…';
+    try{
+      const value=await registerChatGPTClient(oauth,url);
+      if(current!==revision||!details.isConnected)return;
+      id.value=value;result.hidden=false;generate.hidden=true;
+      status.textContent='请将客户端 ID 复制到 ChatGPT。更换回调 URL 后，需要重新生成。';
+    }catch(err){
+      if(current!==revision||!details.isConnected)return;
+      status.dataset.tone='bad';status.textContent=err.message;generate.disabled=false;
+    }
+  }
+  async function copyId(){
+    const current=revision;
+    try{
+      await navigator.clipboard.writeText(id.value);
+      if(current===revision)status.textContent='已复制客户端 ID。';
+    }catch{
+      if(current!==revision||!details.isConnected)return;
+      id.focus();id.select();status.textContent='请手动复制上方选中的客户端 ID。';
+    }
+  }
+  details.append(el('summary','自动注册失败？手动配置'),
+    el('p','在 ChatGPT 的「高级 OAuth 设置」里选择「用户自定义 OAuth 客户端」，复制该页面的回调 URL。生成 ID 不会授予文档权限。','access-muted'),
+    field,generate,result,status,
+    el('h3','在 ChatGPT 中填写 OAuth 配置'),
+    el('p','将 ID 粘贴到同一份表单。客户端密钥留空，Token 端点身份验证方法选 none，勾选 PKCE（S256），保持 OIDC 关闭。','access-muted'),
+    addressField('基础范围（Scopes）',chatGPTScopes.replaceAll(' ',','),'text'),
+    addressField('授权端点（授权网址）',oauth.authorization_endpoint),addressField('令牌端点（Token URL）',oauth.token_endpoint),
+    addressField('动态客户端注册端点（注册地址）',oauth.registration_endpoint),
+    addressField('授权服务器基础地址',oauth.issuer),addressField('资源（Resource）',server),
+    el('p','已检查匿名访问保护、资源地址和 OAuth 发现。此检测无法代表 ChatGPT 所在网络的访问结果。','access-muted'),retry);
+  return details;
 }
 async function showConnectionSetup(panel){
   const home=document.querySelector('meta[name="qiwu-production-workspace"]')?.content;
@@ -83,7 +150,7 @@ async function showConnectionSetup(panel){
   const steps=el('ol',undefined,'gpt-steps');
   for(const [title,note] of [
     ['在 ChatGPT 添加栖物','进入插件页，点「＋」添加自定义 MCP 服务器，名称填「栖物」。'],
-    ['粘贴地址，选择 OAuth','使用动态客户端注册。若没有添加入口，请检查所在工作区的权限。'],
+    ['粘贴地址，选择 OAuth','优先使用动态客户端注册。如果自动发现或注册失败，展开上方的手动配置。'],
     ['在栖物选择文档','勾选需要共享的文档或文件夹并允许只读访问。回到对话后，选择栖物即可提问。']
   ]){
     const item=el('li');
@@ -103,7 +170,7 @@ async function showConnectionSetup(panel){
   }
   if(!panel.isConnected)return;
   result.textContent=local?'本地检测通过':'服务可用';result.dataset.tone='ok';
-  const {server,oauth}=service;
+  const {server}=service;
   const field=addressField('MCP 服务器地址',server),input=field.querySelector('input');
   const box=el('div',undefined,'gpt-address');
   async function copyAddress(){
@@ -123,12 +190,8 @@ async function showConnectionSetup(panel){
   launch.dataset.openPlugins='';launch.append(icon('chevron'));
   const links=el('div',undefined,'access-tools');
   links.append(launch,external('打开插件页',plugins,'gpt-link'));
-  const details=el('details',undefined,'gpt-advanced');
-  details.append(el('summary','OAuth 手动配置与检测'),addressField('授权端点',oauth.authorization_endpoint),
-    addressField('令牌端点',oauth.token_endpoint),addressField('动态客户端注册端点',oauth.registration_endpoint),
-    el('p','已检查匿名访问保护、资源地址和 OAuth 发现。此检测无法代表 ChatGPT 所在网络的访问结果。','access-muted'),retry);
   if(local)setup.append(el('p','本机地址仅用于测试。ChatGPT 连接需要能从公网访问的 HTTPS 地址。','gpt-warning'));
-  setup.append(box,links,status,steps,details);
+  setup.append(box,links,status,manualSetup(service,retry),steps);
 }
 
 // Resolve only the selected identifiers. Deleted or inaccessible items remain
