@@ -17,6 +17,9 @@ test('a document question only contains the saved title, document ID, instructio
 test('active authorization must include this document, regardless of other grants',()=>{
   const state=(...grants)=>questionAccess(grants)[0];
   const unrelated={status:'active',includesDocument:false};
+  const codex={provider:'codex',status:'active',includesDocument:true};
+  assert.equal(state(codex),'unlinked');
+  assert.equal(state(codex,unrelated),'missing');
   assert.equal(state(),'unlinked');
   assert.equal(state(unrelated),'missing');
   assert.equal(state({status:'active'}),'missing');

@@ -20,13 +20,13 @@ import {renderDrives} from './drives.js';
 const $ = selector => document.querySelector(selector);
 const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-'+name+'"></use></svg>';
-const screens = {dashboard:'工作台',projects:'项目管理',chat:'团队聊天',library:'文件库',drives:'团队网盘',transfers:'传输记录',repositories:'代码仓库',documents:'云文档','doc-access':'ChatGPT','feishu-documents':'飞书云文档','tencent-documents':'已连接的腾讯文档',members:'组织成员',account:'我的账号',organizations:'我的组织',invitation:'组织邀请',settings:'存储设置'};
+const screens = {dashboard:'工作台',projects:'项目管理',chat:'团队聊天',library:'文件库',drives:'团队网盘',transfers:'传输记录',repositories:'代码仓库',documents:'云文档','doc-access':'ChatGPT','codex-access':'Codex','feishu-documents':'飞书云文档','tencent-documents':'已连接的腾讯文档',members:'组织成员',account:'我的账号',organizations:'我的组织',invitation:'组织邀请',settings:'存储设置'};
 const demo = location.protocol==='file:';
 let account, transfers, presence, ready=false;
 function allowed(view) {
   if (!Object.hasOwn(screens,view)) return false;
   if (view==='invitation') return !demo && Boolean(account);
-  if (view==='doc-access') return !demo && !!account && (!!consentRequest() || (!!account.activeOrganization && (account.isAdmin || account.permissions.includes('documents'))));
+  if (view==='doc-access'||view==='codex-access') return !demo && !!account && (!!consentRequest() || (!!account.activeOrganization && (account.isAdmin || account.permissions.includes('documents'))));
   if (demo) return !['members','account','organizations','projects','chat','drives','feishu-documents','tencent-documents'].includes(view);
   if (!account) return false;
   if (!account.activeOrganization) return ['account','organizations'].includes(view);
@@ -189,8 +189,8 @@ function render() {
       }
     }
   }
-  else if(state.view==='doc-access'){
-    if(changed)renderDocumentAccess(viewHost,{user:account,go,source:connectionDocument});
+  else if(state.view==='doc-access'||state.view==='codex-access'){
+    if(changed)renderDocumentAccess(viewHost,{user:account,go,source:connectionDocument,provider:state.view==='codex-access'?'codex':'chatgpt'});
   }
   else if(state.view==='feishu-documents'){
     if(changed){
@@ -503,7 +503,8 @@ function startWorkspace(user) {
   $('#org-gate').hidden=true;
   $('#authenticated-workspace').hidden=false;
   const linkedDocument=!demo && new URLSearchParams(location.search).has('document');
-  go(!demo && consentRequest()?'doc-access':linkedDocument && allowed('documents')?'documents':location.hash.slice(1));
+  const accessView=location.hash==='#codex-access'?'codex-access':'doc-access';
+  go(!demo && consentRequest()?accessView:linkedDocument && allowed('documents')?'documents':location.hash.slice(1));
   if(files) void refresh();
 }
 

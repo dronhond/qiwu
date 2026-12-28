@@ -1,5 +1,5 @@
 import {orgFetch} from './org-context.js';
-import {checkChatGPT} from './chatgpt-discovery.js';
+import {checkChatGPT as checkMcp} from './chatgpt-discovery.js';
 import {chatGPTScopes,registerChatGPTClient,validChatGPTCallback} from './chatgpt-manual.js';
 
 export const consentRequest=()=>new URLSearchParams(location.search).get('qiwu_consent');
@@ -126,14 +126,64 @@ function manualSetup({server,oauth},retry){
     el('p','已检查匿名访问保护、资源地址和 OAuth 发现。此检测无法代表 ChatGPT 所在网络的访问结果。','access-muted'),retry);
   return details;
 }
-async function showConnectionSetup(panel){
+const localHost=host=>['127.0.0.1','localhost','[::1]'].includes(host);
+
+export function codexCommands(server,base=location.href){
+  // A command is pasted into a shell. Only interpolate the verified local mount,
+  // never query parameters, credentials, or characters the shell can evaluate.
+  const endpoint=new URL('./mcp',base);
+  if(server!==endpoint.href||!/^https?:\/\/[a-z0-9._:\[\]-]+\/(?:[A-Za-z0-9_-]+\/)*mcp$/.test(server)||
+     endpoint.protocol!=='https:'&&!localHost(endpoint.hostname))
+    throw Error('请从工作台的 HTTPS 地址打开 Codex 连接设置。');
+  const url=endpoint.hostname.startsWith('[')?'"'+server+'"':server;
+  return {add:'codex mcp add qiwu --url '+url,login:'codex mcp login qiwu --scopes documents.read,offline_access'};
+}
+
+function codexCommand(kind,label,command,status){
+  const box=el('div',undefined,'codex-command'),line=el('div',undefined,'gpt-line');
+  const code=el('code',command);
+  code.dataset.codexCommand=kind;
+  const copy=button('复制命令',async()=>{
+    status.textContent='';
+    box.append(status);
+    try{
+      await navigator.clipboard.writeText(command);
+      status.textContent=label+'命令已复制。';
+    }catch{
+      window.getSelection()?.selectAllChildren(code);
+      status.textContent='无法自动复制，请手动复制上方命令。';
+    }
+  },'text-button');
+  copy.dataset.copyCodex=kind;
+  copy.setAttribute('aria-label','复制'+label+'命令');
+  line.append(el('strong',label),copy);
+  box.append(line,code);
+  return box;
+}
+function showCodexSetup(setup,commands){
+  const steps=el('ol',undefined,'gpt-steps'),status=notice();
+  const terminal=el('li'),consent=el('li'),start=el('li');
+  terminal.append(el('strong','在电脑终端运行命令'),
+    el('p','请使用安装了 Codex CLI 的电脑。不要向他人转发命令或授权地址。'),
+    codexCommand('add','首次添加',commands.add,status),
+    el('p','首次添加可能会自动打开登录页。已添加 qiwu 但尚未登录，或需要重新授权时，运行下面这条命令。'),
+    codexCommand('login','重新登录',commands.login,status));
+  consent.append(el('strong','在本机浏览器选择文档'),
+    el('p','登录栖物，确认组织，勾选要共享的文档或文件夹，再点「允许只读访问」。'));
+  start.append(el('strong','在 Codex 中新建会话'),
+    el('p','可以试着问「请用 qiwu 列出我已授权的栖物云文档」。'));
+  steps.append(terminal,consent,start);
+  setup.append(steps);
+}
+async function showConnectionSetup(panel,codex){
+  const client=codex?'Codex':'ChatGPT';
   const home=document.querySelector('meta[name="qiwu-production-workspace"]')?.content;
   if(home||location.hostname.endsWith('.chatgpt.site')){
-    panel.replaceChildren(el('p','请从正式工作台的「ChatGPT」入口连接。私有预览站的登录限制会阻止外部服务发现配置。'));
+    panel.replaceChildren(el('p','请从正式工作台的「'+client+'」入口连接。私有预览站的登录限制会阻止外部服务发现配置。'));
     if(home&&URL.canParse(home)){
       const url=new URL(home);
       if(url.protocol==='https:'&&!url.username&&!url.password){
-        url.hash='doc-access';panel.append(external('打开正式工作台',url.href));
+        url.hash=codex?'codex-access':'doc-access';panel.append(external('打开正式工作台',url.href));
       }
     }
     return;
@@ -144,9 +194,24 @@ async function showConnectionSetup(panel){
   title.append(el('h2','连接设置'),result);
   const setup=el('div',undefined,'gpt-setup-content');
   panel.replaceChildren(title,setup);
-  const retry=button('重新检测',()=>showConnectionSetup(panel),'text-button');
+  const retry=button('重新检测',()=>showConnectionSetup(panel,codex),'text-button');
   retry.prepend(icon('refresh'));
-  const local=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+  const local=localHost(location.hostname);
+  let service,commands;
+  try{
+    if(location.protocol!=='https:'&&!local)throw Error('请使用 HTTPS 工作台连接 '+client+'。');
+    service=await checkMcp(location.href);
+    if(codex)commands=codexCommands(service.server);
+  }catch(err){
+    if(!setup.isConnected)return;
+    result.dataset.tone='bad';result.textContent='检查未通过';
+    setup.append(el('p',err.message,'gpt-warning'),retry);
+    if(!codex)setup.append(external('查看官方连接说明','https://developers.openai.com/plugins/deploy/connect-chatgpt','gpt-link'));
+    return;
+  }
+  if(!setup.isConnected)return;
+  result.textContent=local?'本地检测通过':'服务可用';result.dataset.tone='ok';
+  if(codex)return showCodexSetup(setup,commands);
   const steps=el('ol',undefined,'gpt-steps');
   for(const [title,note] of [
     ['在 ChatGPT 添加栖物','进入插件页，点「＋」添加自定义 MCP 服务器，名称填「栖物」。'],
@@ -157,19 +222,6 @@ async function showConnectionSetup(panel){
     item.append(el('strong',title),el('p',note));steps.append(item);
   }
   const status=notice();
-  let service;
-  try{
-    if(location.protocol!=='https:'&&!local)throw Error('请使用公开的 HTTPS 工作台连接 ChatGPT。');
-    service=await checkChatGPT(location.href);
-  }catch(err){
-    if(!panel.isConnected)return;
-    result.dataset.tone='bad';result.textContent='检查未通过';
-    setup.append(el('p',err.message,'gpt-warning'),retry,
-      external('查看官方连接说明','https://developers.openai.com/plugins/deploy/connect-chatgpt','gpt-link'));
-    return;
-  }
-  if(!panel.isConnected)return;
-  result.textContent=local?'本地检测通过':'服务可用';result.dataset.tone='ok';
   const {server}=service;
   const field=addressField('MCP 服务器地址',server),input=field.querySelector('input');
   const box=el('div',undefined,'gpt-address');
@@ -218,34 +270,46 @@ async function readSelection(grant,host){
 const states={
   active:'已连接',pending:'等待完成授权',expired:'需重新连接',unlinked:'尚未绑定',unknown:'状态待确认'
 };
-function showConnections(card,user,source){
+export function grantsForProvider(grants,provider){
+  // Existing grants predate the provider field. The client-supplied label is not an identity.
+  return grants.filter(grant=>(grant.provider??'chatgpt')===provider);
+}
+function showConnections(card,user,source,provider){
+  const codex=provider==='codex';
   const shell=card.closest('.doc-access');
   shell.classList.add('gpt-hub');
   card.className='gpt-grid';
   const setup=el('section',undefined,'gpt-setup panel');
   const access=el('section',undefined,'gpt-authorizations panel');
   card.append(setup,access);
-  void showConnectionSetup(setup);
+  void showConnectionSetup(setup,codex);
   const intro=el('div',undefined,'gpt-intro');
-  const mark=el('div',undefined,'gpt-symbol');mark.append(icon('assistant'));
+  const mark=el('div',undefined,'gpt-symbol');mark.append(icon(codex?'code':'assistant'));
   const summary=el('div');
-  summary.append(el('h2','让 ChatGPT 读取栖物云文档'),
-    el('p','仅访问你选中的文档，每次读取最新保存的正文。不会修改原文或读取批注。'));
+  summary.append(el('h2',codex?'让 Codex 读取栖物云文档':'让 ChatGPT 读取栖物云文档'),
+    el('p',codex?'授权有效期间，使用同一配置的新会话也能读取已选文档的最新正文。Codex 无法修改原文或读取批注。':
+      '仅访问你选中的文档，每次读取最新保存的正文。不会修改原文或读取批注。'));
   intro.append(mark,summary);
   card.before(intro);
   const header=el('div',undefined,'gpt-line');
   const refresh=button('刷新',()=>load(),'text-button');refresh.prepend(icon('refresh'));
-  header.append(el('h2','我的授权'),refresh);
+  header.append(el('h2',codex?'我的 Codex 授权':'我的授权'),refresh);
   const list=el('div',undefined,'access-grants');
   const status=notice();
   access.append(header,el('p',user.activeOrganization.name+' · 仅当前账号','access-muted'));
   if(source)access.append(el('p','当前文档 · '+(source.title||'已保存的文档'),'gpt-source'));
   access.append(list,status);
   const help=el('div',undefined,'gpt-usage');
-  help.append(el('h3','从文档发起提问'),el('p','打开已保存的云文档，点「问 ChatGPT」。选好问题后，在 ChatGPT 对话中粘贴发送。'));
-  const open=external('打开 ChatGPT','https://chatgpt.com/','gpt-link');
-  open.dataset.openChatgpt='';
-  help.append(open);access.append(help);
+  if(codex){
+    help.append(el('h3','管理读取权限'),
+      el('p','每个连接单独授权。点「调整读取范围」可增减文档。授权文件夹也会开放子文件夹和今后移入的文档。'),
+      el('p','撤销授权后，该连接无法再读取文档。已发到会话中的内容仍会保留。'));
+  }else{
+    const open=external('打开 ChatGPT','https://chatgpt.com/','gpt-link');
+    open.dataset.openChatgpt='';
+    help.append(el('h3','从文档发起提问'),el('p','打开已保存的云文档，点「问 ChatGPT」。选好问题后，在 ChatGPT 对话中粘贴发送。'),open);
+  }
+  access.append(help);
   let loading=false,editing=false;
   const overlay=el('dialog',undefined,'gpt-scope-dialog');
   overlay.setAttribute('aria-labelledby','gpt-scope-title');
@@ -268,7 +332,7 @@ function showConnections(card,user,source){
     const cancel=button('取消',finish);
     const save=button('保存范围',commit,'primary-button');
     save.disabled=true;save.dataset.grantSave='';
-    head.append(title,el('span',grant.label,'access-muted'));
+    head.append(title,el('span',grantTitle(grant),'access-muted'));
     const group=el('fieldset',undefined,'access-picker');
     const picker=el('div','正在读取已选文档…');
     group.append(el('legend','选择读取范围'),picker);
@@ -299,8 +363,13 @@ function showConnections(card,user,source){
       finally{saving=false;group.disabled=cancel.disabled=false;save.disabled=!selectionCount;}
     }
   }
+  function grantTitle(grant){
+    if(!codex||!grant.createdAt)return grant.label;
+    return grant.label+' · '+new Date(grant.createdAt).toLocaleString('zh-CN',{hour12:false});
+  }
   function rowFor(grant){
     const row=el('div',undefined,'access-grant');
+    row.dataset.provider=provider;
     const scope=el('details'),items=el('ul');
     const badge=el('span',states[grant.status]||states.unknown,'gpt-health');
     badge.dataset.grantStatus=grant.status||'unknown';badge.dataset.tone=grant.status==='active'?'ok':'waiting';
@@ -317,22 +386,22 @@ function showConnections(card,user,source){
       }catch(err){items.replaceChildren(el('li',err.message),button('重试',()=>{items.replaceChildren();void scope.ontoggle();}));}
     };
     const revoke=button('撤销授权',async()=>{
-      if(!confirm('撤销「'+grant.label+'」的读取权限？此前传给对话的内容仍将保留。'))return;
+      if(!confirm('撤销「'+grantTitle(grant)+'」的读取权限？此前传给对话的内容仍将保留。'))return;
       revoke.disabled=true;
       try{await call('doc-access/'+encodeURIComponent(grant.id),'DELETE');await load();status.textContent='已撤销授权。';}
       catch(err){status.textContent=err.message;revoke.disabled=false;}
     },'text-button');
     const controls=el('div',undefined,'access-tools');
-    row.append(el('strong',grant.label),badge,scope);
+    row.append(el('strong',grantTitle(grant)),badge,scope);
     if(['active','unknown'].includes(grant.status)){
       const addDoc=source&&!grant.includesDocument;
       if(source)row.append(el('span',addDoc?'当前文档尚未授权':'已包含当前文档','gpt-included'));
       const change=button(addDoc?'添加当前文档':'调整读取范围',()=>edit(grant,Boolean(addDoc)));
       change.dataset.grantEdit='';controls.append(change);
     }
-    if(grant.status==='expired')row.append(el('p','请从 ChatGPT 插件页重新连接，然后撤销此旧授权。','access-muted'));
+    if(grant.status==='expired')row.append(el('p',codex?'请在终端运行「重新登录」命令，连接成功后撤销此旧授权。':'请从 ChatGPT 插件页重新连接，然后撤销此旧授权。','access-muted'));
     if(grant.status==='unknown')row.append(el('p','此旧连接缺少有效期记录，下一次刷新令牌后可确认状态。','access-muted'));
-    if(grant.status==='pending')row.append(el('p','请在 ChatGPT 完成连接后刷新。','access-muted'));
+    if(grant.status==='pending')row.append(el('p',codex?'请等 Codex 提示登录成功后刷新。':'请在 ChatGPT 完成连接后刷新。','access-muted'));
     controls.append(revoke);row.append(controls);
     return row;
   }
@@ -341,13 +410,15 @@ function showConnections(card,user,source){
     loading=true;refresh.disabled=true;
     if(!list.childNodes.length)list.textContent='正在读取授权…';
     try{
-      const {grants}=await call('doc-access'+(source?'?document='+encodeURIComponent(source.id):''));
+      const data=await call('doc-access'+(source?'?document='+encodeURIComponent(source.id):''));
       if(!list.isConnected||editing)return;
+      const grants=grantsForProvider(data.grants,provider);
       list.replaceChildren(...grants.map(rowFor));
       if(!grants.length){
         const empty=el('div',undefined,'gpt-empty');
         empty.append(icon('file'),el('strong','尚未授权文档'),
-          el('p',source?'连接时请在栖物的授权页勾选「'+(source.title||'当前文档')+'」。':'在 ChatGPT 添加栖物后，回到这里管理可以读取的内容。'));
+          el('p',source?'连接时请在栖物的授权页勾选「'+(source.title||'当前文档')+'」。':
+            codex?'在本机浏览器完成授权后，点「刷新」查看 Codex 可以读取的内容。':'在 ChatGPT 添加栖物后，回到这里管理可以读取的内容。'));
         list.append(empty);
       }
     }catch(err){list.replaceChildren(el('p',err.message),button('重试',()=>load()));}
@@ -445,8 +516,17 @@ async function showConsent(host,user,request,go){
   try{info=await call('doc-access/consent-info?request='+encodeURIComponent(request));}
   catch(err){if(host.isConnected){infoNode.textContent=err.message;host.append(button('返回栖物',exit));}return;}
   if(!host.isConnected)return;
+  // Only the checked consent request determines the client, regardless of the URL fragment.
+  const codex=info.provider==='codex';
+  host.closest('.doc-access').dataset.provider=codex?'codex':'chatgpt';
+  host.querySelector('h2').textContent=codex?'授权本机 Codex 读取文档':'授权 ChatGPT 读取文档';
   infoNode.textContent='应用「'+info.clientName+'」请求读取「'+user.activeOrganization.name+'」中的文档。授权后将返回 '+info.redirectOrigin+'。';
-  const description=el('p','每次调用会读取最新保存的正文。勾选文件夹会同时授权其子文件夹，之后可在「连接 ChatGPT」撤销。','access-muted');
+  if(codex){
+    host.append(el('p','栖物无法验证本机程序的身份。若你未在这台电脑上发起 Codex 登录，请拒绝。请勿转发授权或回调地址。','codex-caution'));
+  }
+  const description=el('p','每次调用会读取最新保存的正文。勾选文件夹会同时授权其子文件夹和今后移入的文档。','access-muted');
+  if(codex)description.append('授权有效期间，使用同一配置的新会话也能继续读取。');
+  description.append('之后可在「连接 '+(codex?'Codex':'ChatGPT')+'」调整范围或撤销授权。');
   const group=el('fieldset');group.className='access-picker';group.append(el('legend','选择读取范围'));
   const picker=el('div');group.append(picker);
   const status=notice(),actions=el('div',undefined,'access-tools');
@@ -471,9 +551,10 @@ async function showConsent(host,user,request,go){
   }
 }
 
-export function renderDocumentAccess(host,{user,go,source}){
+export function renderDocumentAccess(host,{user,go,source,provider='chatgpt'}){
   const request=consentRequest(),shell=el('section',undefined,'doc-access');
-  const header=el('header',undefined,'v-heading');header.append(el('h1',request?'文档授权':'连接 ChatGPT'));
+  if(!request)shell.dataset.provider=provider;
+  const header=el('header',undefined,'v-heading');header.append(el('h1',request?'文档授权':provider==='codex'?'连接 Codex':'连接 ChatGPT'));
   const card=el('div',undefined,'panel access-card');
   shell.append(header,card);host.replaceChildren(shell);
   if(!user.activeOrganization || !user.isAdmin && !user.permissions.includes('documents')){
@@ -489,6 +570,6 @@ export function renderDocumentAccess(host,{user,go,source}){
       }
       go('documents');
     }));
-    showConnections(card,user,source);
+    showConnections(card,user,source,provider);
   }
 }

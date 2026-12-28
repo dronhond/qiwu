@@ -14,6 +14,7 @@ export function questionPrompt({id,title},question){
 }
 
 export function questionAccess(grants){
+  grants=grants.filter(g=>(g.provider??'chatgpt')==='chatgpt');
   const covered=grants.filter(g=>g.includesDocument===true);
   if(covered.some(g=>g.status==='active'))return ['active','已授权读取此文档','管理授权'];
   if(covered.some(g=>g.status==='unknown'))return ['unknown','此文档有授权记录，连接状态待确认','检查连接'];

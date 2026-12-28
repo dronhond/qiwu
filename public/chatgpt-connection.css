@@ -39,6 +39,17 @@
 .gpt-steps li:not(:last-child)::after { content:''; position:absolute; top:30px; bottom:-12px; left:12px; width:1px; background:#e6dff2; }
 .gpt-steps strong,.gpt-usage h3 { font-size:.94rem; line-height:1.65; font-weight:600; }
 .gpt-steps p { margin-top:2px; }
+.doc-access[data-provider="codex"] .gpt-steps { grid-template-columns:minmax(0,1fr); padding-top:16px; margin-top:0; }
+.codex-command {
+  margin:10px 0; padding:4px 12px 12px; border:1px solid var(--line); border-radius:9px;
+  background:#faf9fc; overflow-wrap:anywhere;
+}
+.codex-command:last-child { margin-bottom:0; }
+.codex-command strong { font-size:.82rem; color:var(--subtle); }
+.codex-command code { display:block; margin-top:4px; font:500 .86rem/1.55 Consolas,monospace; text-wrap:balance; user-select:all; }
+.codex-command .access-notice { margin-top:6px; color:var(--accent); font-size:.82rem; }
+.codex-caution { padding:10px 14px; border-radius:8px; background:#fff6eb; color:#80451e; font-size:.9rem; line-height:1.7; }
+.doc-access[data-provider="codex"] .access-card p { line-height:1.7; }
 .gpt-advanced { border-top:1px solid var(--line); padding-top:16px; min-width:0; }
 .gpt-advanced summary,.gpt-hub .access-grant summary { cursor:pointer; color:var(--subtle); font-size:.85rem; }
 .gpt-advanced summary:hover,.gpt-hub .access-grant summary:hover { color:var(--accent); }
@@ -91,10 +102,15 @@
   .gpt-advanced input[data-gpt-callback] { font-size:1rem; }
   .gpt-setup-content .access-tools { gap:12px; }
   .gpt-steps li { padding-left:33px; }
+  .codex-command { padding:0 10px 10px; }
+  .codex-command .gpt-line { gap:0 6px; }
+  .codex-command code { margin-top:0; font-size:.81rem; }
   .gpt-hub .access-grant { gap:8px; }
   .gpt-hub .access-grant .access-tools { gap:3px; }
 }
 @media(max-width:380px){
+  .codex-command { padding-inline:8px; }
+  .codex-command code { font-size:.78rem; }
   .gpt-setup-content .primary-button { width:100%; }
   .gpt-setup-content .access-tools { justify-content:center; }
   .gpt-hub .access-grant { grid-template-columns:minmax(0,1fr); }

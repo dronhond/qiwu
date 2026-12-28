@@ -53,7 +53,7 @@ async function grantInfo(env,member,grant){
     else if(family.phase==='code')status='pending';
     else if(family.phase==='active')status='active';
   }
-  return {id,label,documentIds,folderIds,createdAt,updatedAt:grant.updatedAt??createdAt,revision:scopeRevision(grant),status};
+  return {id,label,provider:grant.provider??'chatgpt',documentIds,folderIds,createdAt,updatedAt:grant.updatedAt??createdAt,revision:scopeRevision(grant),status};
 }
 export async function listDocumentGrants(env,accountId){
   return (await readConnection(env,grantKey(accountId))).value??[];
@@ -85,16 +85,16 @@ async function validateScope(env,documentIds,folderIds){
     if(records.some(({value})=>!value?.version||value.deleted))bad(404,'选择的文档不可用，请刷新后重试。');
   }
 }
-export async function createDocumentGrant(env,accountId,data,grantId=crypto.randomUUID()){
+export async function createDocumentGrant(env,accountId,data,grantId=crypto.randomUUID(),provider='chatgpt'){
   if(!hasOnly(data,['label','documentIds','folderIds'])||!uuid.test(grantId))bad(400,'授权信息无效。');
   const {documentIds,folderIds}=data,label=typeof data.label==='string'?data.label.trim():'';
   if(typeof label!=='string'||!label||label.length>100||/[\u0000-\u001f\u007f]/.test(label))bad(400,'请输入 1 至 100 字的授权名称。');
   await validateScope(env,documentIds,folderIds);
-  let grant={id:grantId,label,documentIds,folderIds,createdAt:new Date().toISOString()};
+  let grant={id:grantId,label,provider,documentIds,folderIds,createdAt:new Date().toISOString()};
   await changeGrants(env,accountId,grants=>{
     const existing=grants.find(g=>g.id===grantId);
     if(existing){
-      if(existing.label!==label || JSON.stringify(existing.documentIds)!==JSON.stringify(documentIds) || JSON.stringify(existing.folderIds)!==JSON.stringify(folderIds))bad(409,'授权编号已被使用。');
+      if((existing.provider??'chatgpt')!==provider || existing.label!==label || JSON.stringify(existing.documentIds)!==JSON.stringify(documentIds) || JSON.stringify(existing.folderIds)!==JSON.stringify(folderIds))bad(409,'授权编号已被使用。');
       grant=existing;return false;
     }
     if(grants.length>=12)bad(422,'此组织最多保留 12 项授权，请先撤销不用的授权。');

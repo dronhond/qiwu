@@ -43,13 +43,47 @@ test('ChatGPT can discover OAuth from the browser without access to cookie-authe
   }
 });
 
-test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation and revocation',async t=>{
+const nativeClient={client_name:'Codex',application_type:'native',grant_types:['authorization_code','refresh_token'],
+  response_types:['code'],token_endpoint_auth_method:'none',scope:'documents.read offline_access'};
+test('Codex registers only a single explicit loopback listener and binds its exact port and path',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'qiwu-codex-dcr-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const env={...await localSettings(dir),QIWU_COOKIE_PATH:'/qiwu/'};
+  const origin='https://workspace.example',callback='http://127.0.0.1:55333/callback';
+  const register=(redirect_uris,options={})=>portal(new Request(origin+'/oauth/register',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({...nativeClient,redirect_uris,...options})}),env);
+  for(const uri of ['http://localhost:55333/callback','http://127.0.0.2:55333/callback',
+    'http://127.0.0.1:65536/callback','http://127.0.0.1:80/callback','http://127.0.0.1/callback',
+    'http://127.0.0.1:55333@invalid.example/callback','http://127.0.0.1:55333/other',
+    callback+'?redirect=other',callback+'#test',callback+'/foo',callback+'/../callback',callback+'/']){
+    const r=await register([uri]);
+    assert.equal(r.status,400);
+    assert.equal((await r.json()).error,'invalid_redirect_uri');
+  }
+  assert.equal((await register([callback,'https://chatgpt.com/connector_platform_oauth_redirect'])).status,400);
+  assert.equal((await register([callback],{client_name:'ChatGPT'})).status,400);
+  assert.equal((await register([callback],{application_type:'web'})).status,400);
+  assert.equal((await register([callback],{scope:'documents.read documents.write'})).status,400);
+  for(const uri of [callback,callback+'/_-Abc0123456']){
+    const response=await register([uri]);assert.equal(response.status,201);
+    const client=await response.json();
+    assert.equal(client.application_type,'native');assert.equal(client.client_secret,undefined);
+    const changed=await portal(new Request(origin+'/oauth/authorize?'+new URLSearchParams({
+      client_id:client.client_id,redirect_uri:uri.replace('55333','55334'),state:'test'
+    })),env);
+    assert.equal(changed.status,400);assert.equal(changed.headers.get('Location'),null);
+  }
+});
+
+for(const provider of ['codex','chatgpt']){
+test('mounted '+provider+' OAuth binds consent, resource and PKCE; refresh rotation and revocation',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'qiwu-document-oauth-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const mailbox=mailFixture();
   const env={...await localSettings(dir),...mailbox.config,QIWU_COOKIE_PATH:'/qiwu/',QIWU_CLIENT_ADDRESS:'192.0.2.2'};
   const origin='https://workspace.example',issuer=origin+'/qiwu',resource=issuer+'/mcp';
-  const redirect='https://chatgpt.com/connector_platform_oauth_redirect';
+  const codex=provider==='codex';
+  const redirect=codex?'http://127.0.0.1:54441/callback':'https://chatgpt.com/connector_platform_oauth_redirect';
   const call=(path,opts)=>portal(new Request(origin+path,opts),env);
   function post(path,data,headers={}){
     return call(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
@@ -62,7 +96,7 @@ test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation a
   for(const uri of [redirect+'?other=1','https://invalid.example/callback','https://chatgpt.com.evil.example/connector_platform_oauth_redirect']){
     assert.equal((await post('/oauth/register',{redirect_uris:[uri]})).status,400);
   }
-  const registered=await post('/oauth/register',{client_name:'Document test',redirect_uris:[redirect],token_endpoint_auth_method:'none'});
+  const registered=await post('/oauth/register',{client_name:'Document test',redirect_uris:[redirect],token_endpoint_auth_method:'none',...(codex?nativeClient:{})});
   assert.equal(registered.status,201);
   const {client_id}=await registered.json(),verifier=randomBytes(48).toString('base64url');
   const authParams={response_type:'code',scope:'documents.read offline_access',code_challenge_method:'S256',
@@ -89,12 +123,12 @@ test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation a
     const begin=await authorize();
     assert.equal(begin.status,302);
     const page=new URL(begin.headers.get('location'));
-    assert.equal(page.pathname,'/qiwu/');assert.equal(page.hash,'#documents');
+    assert.equal(page.pathname,'/qiwu/');assert.equal(page.hash,codex?'#codex-access':'#documents');
     const request=page.searchParams.get('qiwu_consent');
     const infoPath='/api/doc-access/consent-info?request='+encodeURIComponent(request);
     assert.equal((await call(infoPath)).status,401);
     const result=await (await call(infoPath,{headers})).json();
-    assert.equal(result.redirectOrigin,'https://chatgpt.com');
+    assert.equal(result.redirectOrigin,new URL(redirect).origin);assert.equal(result.provider,provider);
     return {request,proof:result.proof,documentIds:[doc],folderIds:[]};
   };
   const approve=async data=>{
@@ -138,7 +172,8 @@ test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation a
   assert.equal(tokens.token_type,'Bearer');assert.equal(tokens.expires_in,600);
   const [active]=await connections();
   assert.equal(active.status,'active');
-  assert.deepEqual(Object.keys(active).sort(),['id','label','documentIds','folderIds','revision','status','createdAt','updatedAt'].sort());
+  assert.equal(active.provider,provider);
+  assert.deepEqual(Object.keys(active).sort(),['id','label','provider','documentIds','folderIds','revision','status','createdAt','updatedAt'].sort());
   assert.equal(active.revision,pending.revision);
   const read=async(docId,token=tokens.access_token)=>{
     const response=await post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'fetch',arguments:{id:docId}}},{Authorization:'Bearer '+token});
@@ -198,3 +233,4 @@ test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation a
   assert.ok(revoked.ok);
   assert.equal((await refresh(second.refresh_token)).status,400);
 });
+}

@@ -38,6 +38,32 @@
 
 批注与正文分开加密存储，不增加文档版本，不会随正文下载或通过文档只读接口导出。每份文档最多支持 256 个讨论，单条消息最多 1000 个字符，引文最多 500 个字符。删除文档也会移除批注。
 
+## 在本机 Codex 中读取栖物文档
+
+在侧栏打开「Codex」，用页面上的命令添加名为 `qiwu` 的 MCP 服务器。使用你部署的 HTTPS 地址。已添加的电脑只需登录。
+
+```sh
+codex mcp add qiwu --url https://workspace.example/qiwu/mcp
+codex mcp login qiwu --scopes documents.read,offline_access
+```
+
+如果添加时已自动完成登录，可跳过第二条命令。也可以在用户级 `~/.codex/config.toml` 中单独配置以下条目，再运行登录命令。保留其他服务器的设置。
+
+```toml
+[mcp_servers.qiwu]
+url = "https://workspace.example/qiwu/mcp"
+oauth_resource = "https://workspace.example/qiwu/mcp"
+scopes = ["documents.read", "offline_access"]
+enabled_tools = ["search", "fetch"]
+required = false
+```
+
+1. 在发起登录的电脑上打开栖物授权页。确认组织，只勾选要共享的文档或文件夹，点击「允许只读访问」。回调只发往此次登录注册的本机端口。请勿转发授权链接。
+2. 登录成功后，在使用同一用户配置和凭据存储的 Codex 新会话中试试「用 qiwu 列出已授权文档，再读取我指定文档的最新正文」。`search` 按标题检索，`fetch` 按编号读取最新保存的正文。文件夹授权包含子文件夹和以后移入的文档。未保存的修改、批注及写入操作不在工具范围内。
+3. 在栖物「Codex → 我的 Codex 授权」中调整范围或撤销。已发给会话的内容会保留。ChatGPT 的连接单独管理。若需清除本机登录，可运行 `codex mcp logout qiwu`。如需删除该配置，再运行 `codex mcp remove qiwu`。
+
+Codex 使用 PKCE 和本机回调，凭据由 Codex 维护。访问令牌有效期为 10 分钟，刷新令牌轮换后有效期为 30 天。授权失效或换电脑时需重新登录。栖物会在每次请求时检查账号、组织、文档权限和所选范围。详见 [Codex MCP 配置说明](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)。
+
 ## 让 ChatGPT 读取栖物文档
 
 打开侧栏「ChatGPT」或云文档的「连接 ChatGPT」。页面会检查 MCP 入口和 OAuth 发现配置。「服务可用」表示栖物通过自检，账号连接状态请看右侧「我的授权」。

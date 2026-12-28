@@ -82,16 +82,26 @@ function requestedScopes(value){
   if(!list.includes(scopeName)||list.some(s=>!scopes.includes(s)))fail('invalid_scope','栖物连接仅支持已选文档的只读权限。');
   return list.join(' ');
 }
-function validCallback(s){
+function chatGPTCallback(s){
   return typeof s==='string'&&/^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]{1,160})$/.test(s)&&new URL(s).href===s;
+}
+// Codex registers its active loopback listener via DCR. Do not accept aliases,
+// arbitrary local routes, port substitution, or a mixed web/native client.
+function codexCallback(s){
+  if(typeof s!=='string')return false;
+  const match=/^http:\/\/127\.0\.0\.1:([1-9][0-9]{3,4})\/callback(?:\/[A-Za-z0-9_-]{12})?$/.exec(s);
+  return !!match && Number(match[1])>=1024 && Number(match[1])<=65535 && new URL(s).href===s;
 }
 function safeName(s){
   return typeof s==='string'&&s.length<=60&&s.trim()&&!/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(s);
 }
 async function register(request,env,iss){
   const data=await body(request,'application/json');
-  if(!Array.isArray(data.redirect_uris)||!data.redirect_uris.length||data.redirect_uris.length>4||!data.redirect_uris.every(validCallback))
-    fail('invalid_redirect_uri','仅支持 ChatGPT 官方连接回调地址。');
+  const redirects=data.redirect_uris;
+  const native=data.application_type==='native' && data.client_name==='Codex' &&
+    Array.isArray(redirects) && redirects.length===1 && codexCallback(redirects[0]);
+  if(!native && (!Array.isArray(redirects)||!redirects.length||redirects.length>4||!redirects.every(chatGPTCallback)))
+    fail('invalid_redirect_uri','请使用 ChatGPT 官方回调或 Codex 本机登录回调。');
   const auth=data.token_endpoint_auth_method??'none';
   const grants=data.grant_types??['authorization_code','refresh_token'];
   if(auth!=='none'||!Array.isArray(grants)||grants.length>2||!grants.includes('authorization_code')||grants.some(g=>!['authorization_code','refresh_token'].includes(g))||
@@ -100,9 +110,9 @@ async function register(request,env,iss){
   if(data.client_name!==undefined&&!safeName(data.client_name))fail('invalid_client_metadata');
   const clientName=data.client_name?.trim()||'ChatGPT';
   const allowed=requestedScopes(data.scope??scopes.join(' '));
-  const client_id=await seal(env,iss,'client',{clientName,redirects:data.redirect_uris,grants,allowed});
+  const client_id=await seal(env,iss,'client',{clientName,redirects,grants,allowed,provider:native?'codex':'chatgpt'});
   return json({client_id,client_id_issued_at:Math.floor(Date.now()/1000),client_name:clientName,
-    redirect_uris:data.redirect_uris,token_endpoint_auth_method:auth,response_types:['code'],grant_types:grants,scope:allowed},201);
+    ...(native?{application_type:'native'}:{}),redirect_uris:redirects,token_endpoint_auth_method:auth,response_types:['code'],grant_types:grants,scope:allowed},201);
 }
 function redirected(url){return new Response(null,{status:302,headers:{...noStore,Location:url.href}});}
 function callback(flow,iss,fields){
@@ -115,7 +125,7 @@ async function authorize(request,env,iss){
   const client=await unseal(env,iss,'client',p.client_id);
   if(!client||!client.redirects.includes(p.redirect_uri))fail('invalid_client','客户端或回调地址不匹配。');
   if(typeof p.state!=='string'||!p.state.length||p.state.length>1024||/[\x00-\x1f\x7f]/.test(p.state))fail();
-  const flow={sid:crypto.randomUUID(),client:await hash(p.client_id),clientName:client.clientName,redirect:p.redirect_uri,
+  const flow={sid:crypto.randomUUID(),client:await hash(p.client_id),clientName:client.clientName,redirect:p.redirect_uri,provider:client.provider??'chatgpt',
     state:p.state,challenge:p.code_challenge,refresh:client.grants.includes('refresh_token'),exp:Date.now()+15*minute};
   try{
     if(p.response_type!=='code')fail('unsupported_response_type');
@@ -128,7 +138,7 @@ async function authorize(request,env,iss){
     return redirected(callback(flow,iss,{error:e.code}));
   }
   const landing=new URL(iss+'/');
-  landing.searchParams.set('qiwu_consent',await seal(env,iss,'request',flow));landing.hash='documents';
+  landing.searchParams.set('qiwu_consent',await seal(env,iss,'request',flow));landing.hash=flow.provider==='codex'?'codex-access':'documents';
   return redirected(landing);
 }
 function metadata(iss,resource){
@@ -176,27 +186,27 @@ export async function docConsentRoutes(request,env,member){
     if(!info && request.headers.get('Origin')!==url.origin)fail('access_denied','请从当前工作台操作。',403);
     const data=info?params(url.searchParams):await body(request,'application/json');
     const flow=await unseal(env,iss,'request',data.request);
-    if(!flow)fail('invalid_request','授权请求已过期，请从 ChatGPT 重新连接。');
+    if(!flow)fail('invalid_request','授权请求已过期，请从原客户端重新连接。');
     const person=await documentAccessMember(env,member.id,env.QIWU_ORG_ID);
     if(!person)fail('access_denied','当前账号无法授权组织文档。',403);
     const cookiePrefix=url.protocol!=='https:'?'':(env.QIWU_COOKIE_PATH||'/')==='/'?'__Host-':'__Secure-';
     const cookie=(request.headers.get('Cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookiePrefix+'qiwu_session='));
     if(!cookie)fail('access_denied','请先登录栖物。',401);
     const binding=await hash(JSON.stringify([flow.sid,person.orgId,person.id,person.epoch,cookie]));
-    if(info)return json({clientName:flow.clientName,resource:iss+'/mcp',scope:flow.scope,redirectOrigin:new URL(flow.redirect).origin,
+    if(info)return json({clientName:flow.clientName,provider:flow.provider??'chatgpt',resource:iss+'/mcp',scope:flow.scope,redirectOrigin:new URL(flow.redirect).origin,
       redirectHost:new URL(flow.redirect).host,proof:await seal(env,iss,'consent',{binding,exp:flow.exp})});
     const proof=await unseal(env,iss,'consent',data.proof);
     if(!proof || proof.binding!==binding)fail('access_denied','账号、组织或登录状态已变化，请重新打开授权。',403);
     if(data.deny===true)return json({redirect:callback(flow,iss,{error:'access_denied'}).href});
     const key=familyKey(flow.sid);
     const existing=await readSetting(env,key);
-    if(existing.value && (existing.value.phase!=='retry'||existing.value.binding!==binding))fail('invalid_request','这次授权已提交，请从 ChatGPT 重新连接。',409);
+    if(existing.value && (existing.value.phase!=='retry'||existing.value.binding!==binding))fail('invalid_request','这次授权已提交，请从原客户端重新连接。',409);
     // Reserve this interaction before creating its grant. One user click cannot
     // create two authorizations, even when two approval requests race.
     const reserved=await writeSetting(env,key,{phase:'pending',binding},existing.revision);
     let grant;
     try{
-      grant=await createDocumentGrant(env,person.id,{label:flow.clientName,documentIds:data.documentIds,folderIds:data.folderIds},flow.sid);
+      grant=await createDocumentGrant(env,person.id,{label:flow.clientName,documentIds:data.documentIds,folderIds:data.folderIds},flow.sid,flow.provider);
     }catch(error){
       await writeSetting(env,key,{phase:'retry',binding},reserved);
       throw error;
