@@ -112,6 +112,19 @@ test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation a
   const code=(await approve(data)).get('code');
   assert.ok(code);
   assert.equal((await post('/api/doc-access/approve',data,headers)).status,409);
+  const connections=async id=>{
+    const response=await call('/api/doc-access'+(id?'?document='+id:''),{headers});
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control'),/no-store/);
+    return (await response.json()).grants;
+  };
+  const [pending]=await connections(doc);
+  assert.equal(pending.status,'pending');
+  assert.equal(pending.includesDocument,true);
+  const timedOut=Date.now()+121_000;
+  const delayed=t.mock.method(Date,'now',()=>timedOut);
+  assert.equal((await connections())[0].status,'expired');
+  delayed.mock.restore();
   function token(fields){
     return call('/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
       body:new URLSearchParams({resource,client_id,...fields})});
@@ -122,19 +135,60 @@ test('mounted ChatGPT OAuth binds consent, resource and PKCE; refresh rotation a
   assert.equal((await token({...fields,resource:origin})).status,400);
   const tokens=await (await token(fields)).json();
   assert.equal(tokens.token_type,'Bearer');assert.equal(tokens.expires_in,600);
+  const [active]=await connections();
+  assert.equal(active.status,'active');
+  assert.deepEqual(Object.keys(active).sort(),['id','label','documentIds','folderIds','revision','status','createdAt','updatedAt'].sort());
+  assert.equal(active.revision,pending.revision);
+  const read=async(docId,token=tokens.access_token)=>{
+    const response=await post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'fetch',arguments:{id:docId}}},{Authorization:'Bearer '+token});
+    assert.equal(response.status,200);
+    return (await response.json()).result;
+  };
+  const folder=randomUUID(),child=randomUUID(),next=randomUUID();
+  for(const [id,parentId] of [[folder,null],[child,folder]]){
+    assert.equal((await post('/api/workspace-documents/folders',{id,parentId,name:id},headers)).status,201);
+  }
+  assert.equal((await post('/api/workspace-documents',{id:next,title:'新范围',folderId:child,format:'text',content:'新正文'},headers)).status,201);
+  assert.equal((await connections(next))[0].includesDocument,false);
+  assert.equal(JSON.parse((await read(doc)).content[0].text).text,'文档正文');
+  assert.equal((await read(next)).isError,true);
+  const edit=(h=headers)=>call('/api/doc-access/'+active.id,{method:'PATCH',headers:{...h,'Content-Type':'application/json'},
+    body:JSON.stringify({revision:active.revision,documentIds:[],folderIds:[folder]})});
+  assert.equal((await edit({...headers,origin:'https://other.example'})).status,403);
+  assert.equal((await edit({...headers,'X-Qiwu-Organization':randomUUID()})).status,409);
+  const changed=await edit();
+  assert.equal(changed.status,200);
+  const {grant}=await changed.json();
+  assert.equal(grant.id,active.id);
+  assert.notEqual(grant.revision,active.revision);
+  assert.equal(grant.status,'active');
+  assert.equal((await edit()).status,409);
+  assert.equal((await connections(doc))[0].includesDocument,false);
+  assert.equal((await connections(next))[0].includesDocument,true);
+  assert.equal((await read(doc)).isError,true);
+  assert.equal(JSON.parse((await read(next)).content[0].text).text,'新正文');
   const verify=(access_token,environment=env)=>resolveDocAccessToken(new Request(origin+'/mcp',{headers:{Authorization:'Bearer '+access_token}}),environment);
   assert.equal((await verify(tokens.access_token)).organizationId,org);
   assert.equal(await verify(tokens.access_token,{...env,QIWU_COOKIE_PATH:'/'}),null);
   const afterExpiry=Date.now()+601_000;
   const clock=t.mock.method(Date,'now',()=>afterExpiry);
   assert.equal(await verify(tokens.access_token),null);
+  // Access tokens can still be refreshed without another consent prompt.
+  assert.equal((await connections())[0].status,'active');
   clock.mock.restore();
+  const expiredAt=Date.now()+31*86_400_000;
+  const expired=t.mock.method(Date,'now',()=>expiredAt);
+  assert.equal(await verify(tokens.access_token),null);
+  expired.mock.restore();
   const refresh=refresh_token=>token({grant_type:'refresh_token',refresh_token});
   const rotated=await (await refresh(tokens.refresh_token)).json();
   assert.ok(rotated.refresh_token);assert.notEqual(rotated.refresh_token,tokens.refresh_token);
+  assert.equal((await read(doc,rotated.access_token)).isError,true);
+  assert.equal(JSON.parse((await read(next,rotated.access_token)).content[0].text).text,'新正文');
   assert.equal((await refresh(tokens.refresh_token)).status,400);
   assert.equal(await verify(rotated.access_token),null);
   assert.equal((await refresh(rotated.refresh_token)).status,400);
+  assert.equal((await connections())[0].status,'expired');
 
   const secondCode=(await approve(await start())).get('code');
   const second=await (await token({...fields,code:secondCode})).json();

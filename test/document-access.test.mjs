@@ -73,6 +73,91 @@ test('live grants follow nested folders, retain version consistency, and recheck
   assert.equal((await mcp(identity,'tools/list')).status,401);
 });
 
+test('grant editing is account-scoped, validates targets, and rejects stale or revoked edits',async t=>{
+  const {env,owner,docs,api,group,groupKey}=await fixture(t);
+  const first=ref(),second=ref(),folder=ref();
+  for(const id of [first,second])assert.equal((await docs('','POST',{id,title:id,format:'text',content:'内容'})).status,201);
+  assert.equal((await docs('/folders','POST',{id:folder,name:'文件夹'})).status,201);
+  const {grant}=await (await documentAccessRoutes(api('doc-access','POST',{label:'ChatGPT',documentIds:[first],folderIds:[]}),env)).json();
+  const list=async()=> (await (await documentAccessRoutes(api('doc-access','GET'),env)).json()).grants;
+  const [legacy]=await list();
+  assert.equal(legacy.status,'unlinked');
+  assert.equal(legacy.updatedAt,legacy.createdAt);
+  assert.equal(typeof legacy.revision,'string');
+  const edit=(overrides={},identity=owner)=>{
+    const request=api('doc-access/'+grant.id,'PATCH',{documentIds:[second],folderIds:[],revision:legacy.revision,...overrides});
+    request.headers.set('oai-authenticated-user-id',identity);
+    return documentAccessRoutes(request,env);
+  };
+  assert.equal((await edit({},ref())).status,403);
+  for(const data of [{label:'伪造'},{revision:null},{documentIds:[]},{documentIds:[second,second]},
+    {documentIds:Array.from({length:100},ref),folderIds:[folder]},{id:ref()},{status:'active'}]){
+    assert.equal((await edit(data)).status,400);
+  }
+  for(const data of [{documentIds:[ref()]},{folderIds:[ref()]}])assert.equal((await edit(data)).status,404);
+  assert.equal((await documentAccessRoutes(api('doc-access?document=bad','GET'),env)).status,400);
+  const responses=await Promise.all([edit(),edit({documentIds:[],folderIds:[folder]})]);
+  assert.deepEqual(responses.map(response=>response.status).sort(),[200,409]);
+  const {grant:changed}=await responses.find(response=>response.ok).json();
+  assert.equal(changed.status,'unlinked');
+  assert.notEqual(changed.revision,legacy.revision);
+  assert.deepEqual((await list())[0],changed);
+  const {revision}=await readSetting(env,groupKey);
+  const next=await writeSetting(env,groupKey,{...group,members:[{...group.members[0],permissions:[]}]},revision);
+  assert.equal((await edit({revision:changed.revision})).status,403);
+  await writeSetting(env,groupKey,group,next);
+  await revokeDocumentGrant(env,owner,grant.id);
+  assert.equal((await edit({revision:changed.revision})).status,404);
+  assert.deepEqual(await list(),[]);
+});
+
+test('grant status never treats labels, legacy timestamps or wrong session epochs as current credentials',async t=>{
+  const {env,owner,org,epoch,docs,api}=await fixture(t);
+  const id=ref();
+  await docs('','POST',{id,title:id,content:'内容',format:'text'});
+  const {grant}=await (await documentAccessRoutes(api('doc-access','POST',{label:'ChatGPT',documentIds:[id],folderIds:[]}),env)).json();
+  const key='doc-auth-'+grant.id;
+  const row={phase:'active',identity:{accountId:owner,organizationId:org,grantId:grant.id,epoch},client:'private-field'};
+  const status=async()=>{
+    const {grants}=await (await documentAccessRoutes(api('doc-access','GET'),env)).json();
+    assert.ok(!JSON.stringify(grants).includes('private-field'));
+    return grants[0].status;
+  };
+  assert.equal(await status(),'unlinked');
+  const legacy=await writeSetting(env,key,row,null);
+  assert.equal(await status(),'unknown');
+  const expired=await writeSetting(env,key,{...row,expiresAt:Date.now()-1},legacy);
+  assert.equal(await status(),'expired');
+  const active=await writeSetting(env,key,{...row,expiresAt:Date.now()+60_000},expired);
+  assert.equal(await status(),'active');
+  await writeSetting(env,key,{...row,identity:{...row.identity,epoch:ref()},expiresAt:Date.now()+60_000},active);
+  assert.equal(await status(),'expired');
+});
+
+test('a grant narrowed during a read cannot return a previously selected document',async t=>{
+  const {env,owner,org,epoch,docs,api,mcp}=await fixture(t);
+  const id=ref(),other=ref();
+  for(const key of [id,other])await docs('','POST',{id:key,title:key,format:'text',content:'原范围私有内容'});
+  const {grant}=await (await documentAccessRoutes(api('doc-access','POST',{label:'范围',documentIds:[id],folderIds:[]}),env)).json();
+  const {grants}=await (await documentAccessRoutes(api('doc-access','GET'),env)).json();
+  const original=env.SETTINGS.get;
+  let changed=false;
+  env.SETTINGS.get=async name=>{
+    const record=await original(name);
+    if(!changed&&name.endsWith('/workspace-doc-'+id)){
+      changed=true;
+      const request=api('doc-access/'+grant.id,'PATCH',{revision:grants[0].revision,documentIds:[other],folderIds:[]});
+      assert.equal((await documentAccessRoutes(request,env)).status,200);
+    }
+    return record;
+  };
+  const result=await (await mcp({accountId:owner,organizationId:org,epoch,grantId:grant.id},
+    'tools/call',{name:'fetch',arguments:{id}})).json();
+  assert.ok(changed);
+  assert.equal(result.result.isError,true);
+  assert.doesNotMatch(JSON.stringify(result),/原范围私有内容/);
+});
+
 test('Word body extraction preserves text and tables, decoding stored and compressed packages and reading the latest saved version',async t=>{
   const archive={exports:{}};
   runInNewContext(await readFile(new URL('../public/vendor/jszip.min.js',import.meta.url),'utf8'),{

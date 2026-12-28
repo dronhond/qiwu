@@ -1,4 +1,4 @@
-import {readConnection,writeConnection,SettingError} from './configuration.mjs';
+import {readConnection,readSetting,writeConnection,SettingError} from './configuration.mjs';
 import {documentAccessMember} from './organization.mjs';
 import {readDocumentCatalog} from './document-folders.mjs';
 import {unpackDocumentText} from './workspace-documents.mjs';
@@ -33,6 +33,28 @@ function grantKey(accountId){
   if(!uuid.test(accountId))bad(403,'请登录栖物。');
   return 'doc-grants-'+accountId;
 }
+export function familyKey(sid){return 'doc-auth-'+sid;}
+// A legacy grant has no revision until its first edit. Its unique ID is a
+// stable initial revision, so merely viewing old connections needs no write.
+const scopeRevision=grant=>grant.revision??grant.id;
+
+async function grantInfo(env,member,grant){
+  const {id,label,documentIds,folderIds,createdAt}=grant;
+  const {value:family}=await readSetting(env,familyKey(id));
+  const identity=family?.identity;
+  let status='unlinked';
+  if(family?.phase==='revoked')status='expired';
+  else if(identity?.accountId===member.id && identity.organizationId===member.orgId && identity.grantId===id){
+    // Only a completed token exchange is a connection. Older token families
+    // lack a reliable expiry until the next successful refresh.
+    if(identity.epoch!==member.epoch)status='expired';
+    else if(!Number.isFinite(family.expiresAt))status='unknown';
+    else if(family.expiresAt<=Date.now())status='expired';
+    else if(family.phase==='code')status='pending';
+    else if(family.phase==='active')status='active';
+  }
+  return {id,label,documentIds,folderIds,createdAt,updatedAt:grant.updatedAt??createdAt,revision:scopeRevision(grant),status};
+}
 export async function listDocumentGrants(env,accountId){
   return (await readConnection(env,grantKey(accountId))).value??[];
 }
@@ -50,16 +72,24 @@ async function changeGrants(env,accountId,update){
   }
   bad(409,'授权已变化，请刷新后重试。');
 }
-export async function createDocumentGrant(env,accountId,data,grantId=crypto.randomUUID()){
-  if(!hasOnly(data,['label','documentIds','folderIds'])||!uuid.test(grantId))bad(400,'授权信息无效。');
-  const {documentIds,folderIds}=data,label=typeof data.label==='string'?data.label.trim():'';
-  if(typeof label!=='string'||!label||label.length>100||/[\u0000-\u001f\u007f]/.test(label))bad(400,'请输入 1 至 100 字的授权名称。');
+async function validateScope(env,documentIds,folderIds){
   for(const ids of [documentIds,folderIds]){
     if(!Array.isArray(ids)||ids.length>100||ids.some(id=>typeof id!=='string'||!uuid.test(id))||new Set(ids).size!==ids.length)bad(400,'授权选择无效。');
   }
   if(documentIds.length+folderIds.length<1 || documentIds.length+folderIds.length>100)bad(400,'请选择 1 至 100 份文档或文件夹。');
   const {value:catalog}=await readDocumentCatalog(env);
   if(documentIds.some(id=>!catalog.entries.some(e=>e.id===id))||folderIds.some(id=>!catalog.folders.some(f=>f.id===id)))bad(404,'选择的文档或文件夹已不存在。');
+  // An entry may have been reserved before its document was published.
+  for(let i=0;i<documentIds.length;i+=8){
+    const records=await Promise.all(documentIds.slice(i,i+8).map(id=>readConnection(env,'workspace-doc-'+id)));
+    if(records.some(({value})=>!value?.version||value.deleted))bad(404,'选择的文档不可用，请刷新后重试。');
+  }
+}
+export async function createDocumentGrant(env,accountId,data,grantId=crypto.randomUUID()){
+  if(!hasOnly(data,['label','documentIds','folderIds'])||!uuid.test(grantId))bad(400,'授权信息无效。');
+  const {documentIds,folderIds}=data,label=typeof data.label==='string'?data.label.trim():'';
+  if(typeof label!=='string'||!label||label.length>100||/[\u0000-\u001f\u007f]/.test(label))bad(400,'请输入 1 至 100 字的授权名称。');
+  await validateScope(env,documentIds,folderIds);
   let grant={id:grantId,label,documentIds,folderIds,createdAt:new Date().toISOString()};
   await changeGrants(env,accountId,grants=>{
     const existing=grants.find(g=>g.id===grantId);
@@ -71,6 +101,21 @@ export async function createDocumentGrant(env,accountId,data,grantId=crypto.rand
     grants.push(grant);return true;
   });
   return grant;
+}
+async function editScope(env,member,id,data){
+  if(!uuid.test(id)||!hasOnly(data,['documentIds','folderIds','revision'])||typeof data.revision!=='string'||!uuid.test(data.revision))bad(400,'授权或版本无效。');
+  const {documentIds,folderIds,revision}=data;
+  await validateScope(env,documentIds,folderIds);
+  let updated;
+  await changeGrants(env,member.id,grants=>{
+    const grant=grants.find(g=>g.id===id);
+    if(!grant)bad(404,'授权已撤销或不存在。');
+    if(scopeRevision(grant)!==revision)bad(409,'授权范围已变化，请刷新后重试。');
+    Object.assign(grant,{documentIds,folderIds,revision:crypto.randomUUID(),updatedAt:new Date().toISOString()});
+    updated=grant;
+    return true;
+  });
+  return grantInfo(env,member,updated);
 }
 export async function revokeDocumentGrant(env,accountId,id){
   if(!uuid.test(id))bad(400,'授权编号无效。');
@@ -106,11 +151,29 @@ export async function documentAccessRoutes(request,env){
     const owner=request.headers.get('oai-authenticated-user-id');
     if(!owner)bad(401,'请登录栖物。');
     const url=new URL(request.url),path=url.pathname.slice('/api/doc-access'.length);
-    if(path==='' && request.method==='GET')return json({grants:await listDocumentGrants(env,owner)});
+    if(path==='' && request.method==='GET'){
+      const docId=url.searchParams.get('document');
+      if(docId!==null&&!uuid.test(docId))bad(400,'文档编号无效。');
+      const member=await documentAccessMember(env,owner,env.QIWU_ORG_ID);
+      if(!member)bad(403,'当前账号没有文档权限。');
+      const selected=await listDocumentGrants(env,owner);
+      const grants=await Promise.all(selected.map(grant=>grantInfo(env,member,grant)));
+      if(docId!==null && grants.length){
+        const {value:catalog}=await readDocumentCatalog(env);
+        const {value:doc}=await readConnection(env,'workspace-doc-'+docId);
+        for(const grant of grants)grant.includesDocument=!!doc?.version&&!doc.deleted&&visibleEntries(catalog,grant).some(e=>e.id===docId);
+      }
+      return json({grants});
+    }
     if(path==='' && request.method==='POST')return json({grant:await createDocumentGrant(env,owner,await jsonBody(request))},201);
     if(path==='/options' && request.method==='GET'){
       const {value:catalog}=await readDocumentCatalog(env);
       return json({...await page(env,[...catalog.entries].reverse(),Number(url.searchParams.get('cursor')??0)),folders:catalog.folders});
+    }
+    if(path.startsWith('/') && request.method==='PATCH'){
+      const member=await documentAccessMember(env,owner,env.QIWU_ORG_ID);
+      if(!member)bad(403,'当前账号没有文档权限。');
+      return json({grant:await editScope(env,member,path.slice(1),await jsonBody(request))});
     }
     if(path.startsWith('/') && request.method==='DELETE'){
       await revokeDocumentGrant(env,owner,path.slice(1));return json({ok:true});
@@ -158,9 +221,10 @@ async function callTool(request,env,grant,name,args){
     if(!doc.package || doc.package.size>wordMaxSize)bad(422,'Word 正文不可用。');
     const response=await readWordPackage(env,doc.id,doc.package,'authorized-document');
     text=await readDocxText(new Uint8Array(await response.arrayBuffer()));
-    // Reading an image-heavy package can overlap a move, deletion or new save.
-    const [current,latest]=await Promise.all([readDocumentCatalog(env),readConnection(env,'workspace-doc-'+doc.id)]);
-    if(!visibleEntries(current.value,grant).some(e=>e.id===doc.id)||latest.value?.deleted||!latest.value)bad(404,'文档不可用或不在授权范围内。');
+    // A large package may have changed while extracting text. The common
+    // post-read check below also handles moves, revocation and scope changes.
+    const latest=await readConnection(env,'workspace-doc-'+doc.id);
+    if(latest.value?.deleted||!latest.value)bad(404,'文档不可用或不在授权范围内。');
     if(latest.value.version!==doc.version)bad(409,'版本已更新，请从头读取最新版。');
   }else text=await unpackDocumentText(doc.body);
   if(offset>text.length || offset && /[\uDC00-\uDFFF]/.test(text.charAt(offset)))bad(400,'续读位置无效。');
@@ -216,10 +280,17 @@ export async function documentMcpRoute(request,env,identity,resourceMetadataUrl)
         if(!tools.some(t=>t.name===params.name))return rpcError(-32602,'Unknown tool');
         try{
           const result=await callTool(request,scoped,grant,params.name,params.arguments);
-          if(params.name==='fetch' && result.format==='docx'){
-            const [currentMember,currentGrant]=await Promise.all([documentAccessMember(env,identity.accountId,identity.organizationId),getDocumentGrant(scoped,member.id,grant.id)]);
-            if(currentMember?.epoch!==identity.epoch || !currentGrant)return denied();
-          }
+          // A search or a long Word read may overlap a scope change. Never
+          // return the earlier contents just because the grant ID survived.
+          const [currentMember,currentGrant,catalog]=await Promise.all([
+            documentAccessMember(env,identity.accountId,identity.organizationId),
+            getDocumentGrant(scoped,member.id,grant.id),readDocumentCatalog(scoped)
+          ]);
+          if(currentMember?.epoch!==identity.epoch || !currentGrant)return denied();
+          if(scopeRevision(currentGrant)!==scopeRevision(grant))bad(409,'授权范围已变化，请重新查询。');
+          const visible=new Set(visibleEntries(catalog.value,currentGrant).map(entry=>entry.id));
+          const returned=params.name==='search'?result.results:[result];
+          if(returned.some(doc=>!visible.has(doc.id)))bad(409,'文档范围已变化，请重新查询。');
           return ok({...complete,content:[{type:'text',text:JSON.stringify(result)}]});
         }catch(error){
           if(!(error instanceof SettingError))throw error;

@@ -1,6 +1,6 @@
 import {readSetting,writeSetting,settingKey,SettingError} from './configuration.mjs';
 import {documentAccessMember} from './organization.mjs';
-import {createDocumentGrant,getDocumentGrant} from './doc-access.mjs';
+import {createDocumentGrant,getDocumentGrant,familyKey} from './doc-access.mjs';
 
 const scopeName='documents.read';
 const scopes=[scopeName,'offline_access'];
@@ -129,7 +129,6 @@ async function authorize(request,env,iss){
   landing.searchParams.set('qiwu_consent',await seal(env,iss,'request',flow));landing.hash='documents';
   return redirected(landing);
 }
-function familyKey(sid){return 'doc-auth-'+sid;}
 function metadata(iss,resource){
   if(resource)return {resource:iss+'/mcp',authorization_servers:[iss],scopes_supported:scopes,bearer_methods_supported:['header'],resource_name:'栖物云文档'};
   return {issuer:iss,registration_endpoint:iss+'/oauth/register',authorization_endpoint:iss+'/oauth/authorize',token_endpoint:iss+'/oauth/token',
@@ -201,9 +200,10 @@ export async function docConsentRoutes(request,env,member){
       throw error;
     }
     const identity={accountId:person.id,organizationId:person.orgId,grantId:grant.id,epoch:person.epoch};
-    const row={phase:'code',identity,client:flow.client,redirect:flow.redirect,challenge:flow.challenge,scope:flow.scope,refresh:flow.refresh};
+    const expiresAt=Date.now()+2*minute;
+    const row={phase:'code',identity,client:flow.client,redirect:flow.redirect,challenge:flow.challenge,scope:flow.scope,refresh:flow.refresh,expiresAt};
     await writeSetting(env,key,row,reserved);
-    const code=await seal(env,iss,'code',{sid:flow.sid,exp:Date.now()+2*minute});
+    const code=await seal(env,iss,'code',{sid:flow.sid,exp:expiresAt});
     return json({redirect:callback(flow,iss,{code}).href});
   }catch(error){
     if(error instanceof OAuthError||error instanceof SettingError)return json({error:error.message},error.status);
@@ -234,9 +234,10 @@ async function token(request,env,iss){
   if((fresh && row.phase!=='code') || (!fresh && (row.phase!=='active'||!row.refresh||claims.generation!==row.generation)))fail('invalid_grant');
   await checkGrant(env,row.identity);
   const generation=(row.generation||0)+1;
-  try{await writeSetting(env,key,{...row,phase:'active',generation},record.revision);}
-  catch(error){if(error.status===409)fail('invalid_grant');throw error;}
   const now=Date.now();
+  const expiresAt=now+(row.refresh?refreshLifetime:accessLifetime);
+  try{await writeSetting(env,key,{...row,phase:'active',generation,expiresAt},record.revision);}
+  catch(error){if(error.status===409)fail('invalid_grant');throw error;}
   const access=await seal(env,iss,'access',{sid:claims.sid,aud:iss+'/mcp',scope:scopeName,exp:now+accessLifetime});
   const refresh=row.refresh?await seal(env,iss,'refresh',{sid:claims.sid,generation,exp:now+refreshLifetime}):undefined;
   return json({access_token:access,token_type:'Bearer',expires_in:accessLifetime/1000,scope:row.scope,refresh_token:refresh});

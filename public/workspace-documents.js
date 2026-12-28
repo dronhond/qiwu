@@ -6,6 +6,7 @@ import { bindDocumentOutline } from './document-outline.js';
 import { bindTextEditActions } from './text-edit-actions.js';
 import { bindLibraryMenu } from './document-library-menu.js';
 import { bindDocumentCollaboration } from './document-collaboration.js';
+import { showDocumentQuestion } from './ask-chatgpt.js';
 
 const byteLimit = 48 * 1024;
 const encoder = new TextEncoder();
@@ -46,7 +47,9 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     '<input name="title" maxlength="100" required placeholder="输入标题" autocomplete="off"></label>' +
     '<button type="submit" data-native-action="save" class="primary-button" title="保存文档（Ctrl / ⌘ + S）">保存文档</button></div>' +
     '<div class="native-meta"><label>正文格式<select name="format"><option value="text">纯文本</option><option value="markdown">Markdown</option></select></label><span data-native-word-label hidden>Word 文档</span>' +
-    '<span data-native-state role="status"></span><button type="button" class="native-word-format" data-native-action="word-format" aria-haspopup="true" hidden>快速格式</button></div>' +
+    '<span data-native-state role="status"></span>' +
+    '<button type="button" data-native-action="ask-chatgpt" data-ask-chatgpt aria-haspopup="dialog" hidden>'+icon('chat')+'问 ChatGPT</button>' +
+    '<button type="button" class="native-word-format" data-native-action="word-format" aria-haspopup="true" hidden>快速格式</button></div>' +
     '<label class="native-body-label">正文' +
     '<textarea name="body" rows="14" placeholder="开始撰写…" spellcheck="true"></textarea></label>' +
     '<div class="native-usage"><span data-native-size></span></div>' +
@@ -83,6 +86,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   let documents = [];
   let cursor = null;
   let selected = null;
+  let questionDialog;
   let draftId = '';
   let busy = false;
   let saving = false;
@@ -154,6 +158,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
       observer.disconnect();
+      questionDialog?.close();
       collaboration.destroy();
       textActions.destroy();
       libraryMenu.destroy();
@@ -180,6 +185,7 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
     act('more').hidden = !cursor;
     act('delete').hidden = !selected?.canDelete;
     act('move').hidden = !selected;
+    act('ask-chatgpt').hidden = !selected;
     if (controlsLocked !== busy) {
       controlsLocked = busy;
       host.setAttribute('aria-busy',String(busy));
@@ -479,6 +485,12 @@ export function renderWorkspaceDocuments(host, {user,toast}) {
         if (mayLeave()) { disposeWord();openEditor(null); title.focus(); }
         break;
       case 'word-format': word?.api.openQuickFormat(target);break;
+      case 'ask-chatgpt':
+        if(selected&&!questionDialog?.open){
+          const {id,title}=selected;
+          questionDialog=showDocumentQuestion({id,title},dirty);
+        }
+        break;
       case 'import': importField.click(); break;
       case 'reload':
         if (selected && mayLeave()) await open(selected.id);

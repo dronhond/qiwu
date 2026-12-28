@@ -1,4 +1,5 @@
 import {orgFetch} from './org-context.js';
+import {checkChatGPT} from './chatgpt-discovery.js';
 
 export const consentRequest=()=>new URLSearchParams(location.search).get('qiwu_consent');
 
@@ -43,119 +44,270 @@ function addressField(label,value){
   input.type='url';input.readOnly=true;input.value=value;field.append(input);
   return field;
 }
+function icon(id) {
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class','icon');svg.setAttribute('aria-hidden','true');
+  const use=document.createElementNS(svg.namespaceURI,'use');
+  use.setAttribute('href','#i-'+id);svg.append(use);return svg;
+}
+function external(label,href,style='secondary-button'){
+  const a=el('a',label,style);
+  a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+  return a;
+}
+const plugins='https://chatgpt.com/plugins';
+function launchSetup(){
+  window.open(plugins,'_blank','noopener,noreferrer');
+}
 async function showConnectionSetup(panel){
   const home=document.querySelector('meta[name="qiwu-production-workspace"]')?.content;
-  if(home){
-    const note=el('p','请在正式工作台打开「云文档 → 连接 ChatGPT」。预览站需要额外登录，ChatGPT 无法从这里读取连接配置。');
-    panel.replaceChildren(note);
-    if(URL.canParse(home)){
-      const target=new URL(home);
-      if(target.protocol==='https:' && !target.username && !target.password){
-        const link=el('a','打开正式工作台');link.href=target.href;panel.append(link);
+  if(home||location.hostname.endsWith('.chatgpt.site')){
+    panel.replaceChildren(el('p','请从正式工作台的「ChatGPT」入口连接。私有预览站的登录限制会阻止外部服务发现配置。'));
+    if(home&&URL.canParse(home)){
+      const url=new URL(home);
+      if(url.protocol==='https:'&&!url.username&&!url.password){
+        url.hash='doc-access';panel.append(external('打开正式工作台',url.href));
       }
     }
     return;
   }
-  panel.textContent='正在检查 OAuth 连接配置…';
-  const base=new URL('./',location.href);
-  const issuer=base.href.slice(0,-1);
-  async function readMetadata(url){
-    const result=await fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});
-    if(!result.ok)throw Error();
-    return result.json();
+  const title=el('div',undefined,'gpt-line');
+  const result=el('span','正在检查…','gpt-health');
+  result.setAttribute('role','status');
+  title.append(el('h2','连接设置'),result);
+  const setup=el('div',undefined,'gpt-setup-content');
+  panel.replaceChildren(title,setup);
+  const retry=button('重新检测',()=>showConnectionSetup(panel),'text-button');
+  retry.prepend(icon('refresh'));
+  const local=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+  const steps=el('ol',undefined,'gpt-steps');
+  for(const [title,note] of [
+    ['在 ChatGPT 添加栖物','进入插件页，点「＋」添加自定义 MCP 服务器，名称填「栖物」。'],
+    ['粘贴地址，选择 OAuth','使用动态客户端注册。若没有添加入口，请检查所在工作区的权限。'],
+    ['在栖物选择文档','勾选需要共享的文档或文件夹并允许只读访问。回到对话后，选择栖物即可提问。']
+  ]){
+    const item=el('li');
+    item.append(el('strong',title),el('p',note));steps.append(item);
   }
-  let resource,oauth;
+  const status=notice();
+  let service;
   try{
-    const authDiscovery=new URL('/.well-known/oauth-authorization-server'+base.pathname.slice(0,-1),base);
-    [resource,oauth]=await Promise.all([
-      readMetadata(new URL('.well-known/oauth-protected-resource',base)),readMetadata(authDiscovery)
-    ]);
-    if(resource.resource!==issuer+'/mcp' || !resource.authorization_servers?.includes(issuer) || oauth.issuer!==issuer ||
-       oauth.authorization_endpoint!==issuer+'/oauth/authorize' || oauth.token_endpoint!==issuer+'/oauth/token' ||
-       oauth.registration_endpoint!==issuer+'/oauth/register')throw Error();
-  }catch{
-    const hint=location.hostname.endsWith('.chatgpt.site')
-      ? '此预览站无法匿名提供 OAuth 配置。请从组织的正式工作台进入「云文档 → 连接 ChatGPT」。'
-      : '无法匿名读取此工作台的 OAuth 配置。请核对公网入口和 OAuth 发现路由。';
-    panel.replaceChildren(el('p',hint),button('重新检查',()=>showConnectionSetup(panel)));
+    if(location.protocol!=='https:'&&!local)throw Error('请使用公开的 HTTPS 工作台连接 ChatGPT。');
+    service=await checkChatGPT(location.href);
+  }catch(err){
+    if(!panel.isConnected)return;
+    result.dataset.tone='bad';result.textContent='检查未通过';
+    setup.append(el('p',err.message,'gpt-warning'),retry,
+      external('查看官方连接说明','https://developers.openai.com/plugins/deploy/connect-chatgpt','gpt-link'));
     return;
   }
   if(!panel.isConnected)return;
-  const steps=el('ol',undefined,'access-steps');
-  steps.append(el('li','在 ChatGPT 的应用设置中添加自定义 MCP 服务器，填入下方地址，选择 OAuth 动态客户端注册。'),
-    el('li','登录栖物，选择允许读取的文档或文件夹。在对话中选择栖物即可读取最新保存的正文。'));
-  const field=addressField('MCP 服务器地址',resource.resource),input=field.querySelector('input');
-  const actions=el('div',undefined,'access-tools'),status=notice(),details=el('details');
-  actions.append(button('复制地址',async()=>{
-    try{await navigator.clipboard.writeText(input.value);status.textContent='已复制服务器地址。';}
-    catch{input.focus();input.select();status.textContent='请复制已选中的地址。';}
-  }),status);
-  details.append(el('summary','查看 OAuth 手动设置'),addressField('授权端点',oauth.authorization_endpoint),
-    addressField('令牌端点',oauth.token_endpoint),addressField('动态客户端注册端点',oauth.registration_endpoint));
-  panel.replaceChildren(steps,field,actions,details);
-}
-async function showConnections(card,user){
-  card.innerHTML='<h2>在 ChatGPT 中连接</h2><div class="access-setup"></div>'+
-    '<h2>我在本组织的授权</h2><div class="access-grants"></div>';
-  void showConnectionSetup(card.querySelector('.access-setup'));
-  const status=notice();card.append(status);
-  const list=card.querySelector('.access-grants');
-  const describe=async(grant,panel)=>{
-    const docs=new Set(grant.documentIds),dirs=new Set(grant.folderIds),labels=[];
-    let cursor=0;
-    do{
-      const options=await call('doc-access/options?cursor='+encodeURIComponent(cursor));
-      if(!panel.isConnected)return;
-      const folders=new Map(options.folders.map(f=>[f.id,f]));
-      for(const f of folders.values())if(dirs.delete(f.id))labels.push('文件夹 · '+folderPath(folders,f.id));
-      for(const doc of options.documents)if(docs.delete(doc.id)){
-        const path=folderPath(folders,doc.folderId);
-        labels.push('文档 · '+(path?path+' / ':'')+doc.title);
-      }
-      cursor=options.nextCursor;
-    }while(docs.size && cursor!=null);
-    panel.replaceChildren(...labels.map(text=>el('li',text)));
-    if(docs.size || dirs.size)panel.append(el('li','另有 '+(docs.size+dirs.size)+' 项已移除或不可用。'));
-  };
-  async function load(){
-    list.textContent='正在读取授权…';
-    try{
-      const {grants}=await call('doc-access');
-      if(!list.isConnected)return;
-      list.replaceChildren();
-      if(!grants.length)list.append(el('p','「'+user.activeOrganization.name+'」中暂无已授权的连接。','access-muted'));
-      for(const grant of grants){
-        const row=el('div',undefined,'access-grant'),scope=el('details');
-        scope.append(el('summary',grant.documentIds.length+' 份文档 · '+grant.folderIds.length+' 个文件夹'));
-        const items=el('ul');scope.append(items);
-        scope.ontoggle=()=>{
-          if(!scope.open || items.hasChildNodes())return;
-          items.textContent='正在读取范围…';
-          describe(grant,items).catch(err=>{
-            items.replaceChildren(el('li',err.message),button('重试',()=>{items.replaceChildren();scope.ontoggle();}));
-          });
-        };
-        const revoke=button('撤销授权',async()=>{
-          if(!confirm('撤销「'+grant.label+'」对这些文档的读取权限？'))return;
-          revoke.disabled=true;
-          try{await call('doc-access/'+encodeURIComponent(grant.id),'DELETE');await load();status.textContent='已撤销授权。';}
-          catch(err){status.textContent=err.message;revoke.disabled=false;}
-        },'text-button');
-        row.append(el('strong',grant.label),revoke,scope);list.append(row);
-      }
-    }catch(err){list.replaceChildren(el('p',err.message),button('重试',load));}
+  result.textContent=local?'本地检测通过':'服务可用';result.dataset.tone='ok';
+  const {server,oauth}=service;
+  const field=addressField('MCP 服务器地址',server),input=field.querySelector('input');
+  const box=el('div',undefined,'gpt-address');
+  async function copyAddress(){
+    try{await navigator.clipboard.writeText(server);status.textContent='已复制服务器地址。';return true;}
+    catch{
+      input.focus();input.select();status.textContent='无法自动复制，请手动复制上方选中的地址。';
+      return false;
+    }
   }
-  await load();
+  const copy=button('复制地址',copyAddress);
+  copy.dataset.copyMcp='';
+  box.append(field,copy);
+  const launch=button('复制地址并打开 ChatGPT',()=>{
+    // Keep both actions in the original click, even on browsers that block async popups.
+    void copyAddress();launchSetup();
+  },'primary-button');
+  launch.dataset.openPlugins='';launch.append(icon('chevron'));
+  const links=el('div',undefined,'access-tools');
+  links.append(launch,external('打开插件页',plugins,'gpt-link'));
+  const details=el('details',undefined,'gpt-advanced');
+  details.append(el('summary','OAuth 手动配置与检测'),addressField('授权端点',oauth.authorization_endpoint),
+    addressField('令牌端点',oauth.token_endpoint),addressField('动态客户端注册端点',oauth.registration_endpoint),
+    el('p','已检查匿名访问保护、资源地址和 OAuth 发现。此检测无法代表 ChatGPT 所在网络的访问结果。','access-muted'),retry);
+  if(local)setup.append(el('p','本机地址仅用于测试。ChatGPT 连接需要能从公网访问的 HTTPS 地址。','gpt-warning'));
+  setup.append(box,links,status,steps,details);
+}
+
+// Resolve only the selected identifiers. Deleted or inaccessible items remain
+// visible as removable placeholders, never silently changing the grant.
+async function readSelection(grant,host){
+  const wanted=new Set(grant.documentIds),docs=new Map(),dirs=new Map();
+  let cursor=0;
+  do{
+    const options=await call('doc-access/options?cursor='+encodeURIComponent(cursor));
+    if(!host.isConnected)return null;
+    const folders=new Map(options.folders.map(f=>[f.id,f]));
+    for(const id of grant.folderIds)if(folders.has(id))dirs.set(id,folderPath(folders,id));
+    for(const d of options.documents)if(wanted.delete(d.id)){
+      const path=folderPath(folders,d.folderId);
+      docs.set(d.id,(path?path+' / ':'')+d.title);
+    }
+    cursor=options.nextCursor;
+  }while(wanted.size&&cursor!=null);
+  for(const id of wanted)docs.set(id,'已移除的文档');
+  for(const id of grant.folderIds)if(!dirs.has(id))dirs.set(id,'已移除的文件夹');
+  return {docs,dirs};
+}
+
+const states={
+  active:'已连接',pending:'等待完成授权',expired:'需重新连接',unlinked:'尚未绑定',unknown:'状态待确认'
+};
+function showConnections(card,user,source){
+  const shell=card.closest('.doc-access');
+  shell.classList.add('gpt-hub');
+  card.className='gpt-grid';
+  const setup=el('section',undefined,'gpt-setup panel');
+  const access=el('section',undefined,'gpt-authorizations panel');
+  card.append(setup,access);
+  void showConnectionSetup(setup);
+  const intro=el('div',undefined,'gpt-intro');
+  const mark=el('div',undefined,'gpt-symbol');mark.append(icon('assistant'));
+  const summary=el('div');
+  summary.append(el('h2','让 ChatGPT 读取栖物云文档'),
+    el('p','仅访问你选中的文档，每次读取最新保存的正文。不会修改原文或读取批注。'));
+  intro.append(mark,summary);
+  card.before(intro);
+  const header=el('div',undefined,'gpt-line');
+  const refresh=button('刷新',()=>load(),'text-button');refresh.prepend(icon('refresh'));
+  header.append(el('h2','我的授权'),refresh);
+  const list=el('div',undefined,'access-grants');
+  const status=notice();
+  access.append(header,el('p',user.activeOrganization.name+' · 仅当前账号','access-muted'));
+  if(source)access.append(el('p','当前文档 · '+(source.title||'已保存的文档'),'gpt-source'));
+  access.append(list,status);
+  const help=el('div',undefined,'gpt-usage');
+  help.append(el('h3','从文档发起提问'),el('p','打开已保存的云文档，点「问 ChatGPT」。选好问题后，在 ChatGPT 对话中粘贴发送。'));
+  const open=external('打开 ChatGPT','https://chatgpt.com/','gpt-link');
+  open.dataset.openChatgpt='';
+  help.append(open);access.append(help);
+  let loading=false,editing=false;
+  const overlay=el('dialog',undefined,'gpt-scope-dialog');
+  overlay.setAttribute('aria-labelledby','gpt-scope-title');
+  shell.append(overlay);
+  let saving=false;
+  overlay.oncancel=event=>{if(saving)event.preventDefault();};
+  function finish(){
+    if(overlay.open)overlay.close();
+    editing=false;overlay.replaceChildren();
+  }
+  overlay.addEventListener('close',()=>{if(!overlay.open)finish();});
+  shell.closest('.workspace-page')?.addEventListener('qiwu:beforeleave',event=>{
+    if(saving)event.preventDefault();
+  });
+  async function edit(grant,withSource){
+    if(editing)return;
+    editing=true;
+    const title=el('h2','调整读取范围');title.id='gpt-scope-title';
+    const head=el('div',undefined,'gpt-line');
+    const cancel=button('取消',finish);
+    const save=button('保存范围',commit,'primary-button');
+    save.disabled=true;save.dataset.grantSave='';
+    head.append(title,el('span',grant.label,'access-muted'));
+    const group=el('fieldset',undefined,'access-picker');
+    const picker=el('div','正在读取已选文档…');
+    group.append(el('legend','选择读取范围'),picker);
+    const note=notice(),actions=el('div',undefined,'access-tools');
+    actions.append(cancel,save);
+    overlay.replaceChildren(head,el('p','保存后，这个连接即可读取新选中的内容，移除的内容不再对它开放。授权文件夹也包括之后移入的文档。','access-muted'),group,note,actions);
+    overlay.showModal();
+    let selected,selectionCount=0;
+    try{
+      const initial=await readSelection(grant,picker);
+      if(!initial||!picker.isConnected)return;
+      if(withSource&&source&&!grant.includesDocument){
+        if(initial.docs.size+initial.dirs.size>=100)note.textContent='已有 100 个选项，请先移除一项再添加文档。';
+        else{
+          initial.docs.set(source.id,source.title||'当前文档');
+          note.textContent='已勾选当前文档。保存后授权才会生效。';
+        }
+      }
+      selected=scopePicker(picker,count=>{selectionCount=count;save.disabled=!count||saving;},initial);
+    }catch(err){picker.textContent=err.message;}
+    async function commit(){
+      if(!selected||saving||!selectionCount)return;
+      saving=true;group.disabled=cancel.disabled=save.disabled=true;
+      try{
+        await call('doc-access/'+encodeURIComponent(grant.id),'PATCH',{revision:grant.revision,...selected()});
+        finish();status.textContent='读取范围已更新。';await load();
+      }catch(err){note.textContent=err.message;}
+      finally{saving=false;group.disabled=cancel.disabled=false;save.disabled=!selectionCount;}
+    }
+  }
+  function rowFor(grant){
+    const row=el('div',undefined,'access-grant');
+    const scope=el('details'),items=el('ul');
+    const badge=el('span',states[grant.status]||states.unknown,'gpt-health');
+    badge.dataset.grantStatus=grant.status||'unknown';badge.dataset.tone=grant.status==='active'?'ok':'waiting';
+    scope.append(el('summary',grant.documentIds.length+' 份文档 · '+grant.folderIds.length+' 个文件夹'),items);
+    scope.ontoggle=async()=>{
+      if(!scope.open||items.hasChildNodes())return;
+      items.textContent='正在读取范围…';
+      try{
+        const selection=await readSelection(grant,items);
+        if(!selection)return;
+        items.replaceChildren();
+        for(const name of selection.dirs.values())items.append(el('li','文件夹 · '+name));
+        for(const name of selection.docs.values())items.append(el('li','文档 · '+name));
+      }catch(err){items.replaceChildren(el('li',err.message),button('重试',()=>{items.replaceChildren();void scope.ontoggle();}));}
+    };
+    const revoke=button('撤销授权',async()=>{
+      if(!confirm('撤销「'+grant.label+'」的读取权限？此前传给对话的内容仍将保留。'))return;
+      revoke.disabled=true;
+      try{await call('doc-access/'+encodeURIComponent(grant.id),'DELETE');await load();status.textContent='已撤销授权。';}
+      catch(err){status.textContent=err.message;revoke.disabled=false;}
+    },'text-button');
+    const controls=el('div',undefined,'access-tools');
+    row.append(el('strong',grant.label),badge,scope);
+    if(['active','unknown'].includes(grant.status)){
+      const addDoc=source&&!grant.includesDocument;
+      if(source)row.append(el('span',addDoc?'当前文档尚未授权':'已包含当前文档','gpt-included'));
+      const change=button(addDoc?'添加当前文档':'调整读取范围',()=>edit(grant,Boolean(addDoc)));
+      change.dataset.grantEdit='';controls.append(change);
+    }
+    if(grant.status==='expired')row.append(el('p','请从 ChatGPT 插件页重新连接，然后撤销此旧授权。','access-muted'));
+    if(grant.status==='unknown')row.append(el('p','此旧连接缺少有效期记录，下一次刷新令牌后可确认状态。','access-muted'));
+    if(grant.status==='pending')row.append(el('p','请在 ChatGPT 完成连接后刷新。','access-muted'));
+    controls.append(revoke);row.append(controls);
+    return row;
+  }
+  async function load(){
+    if(loading||editing||!list.isConnected)return;
+    loading=true;refresh.disabled=true;
+    if(!list.childNodes.length)list.textContent='正在读取授权…';
+    try{
+      const {grants}=await call('doc-access'+(source?'?document='+encodeURIComponent(source.id):''));
+      if(!list.isConnected||editing)return;
+      list.replaceChildren(...grants.map(rowFor));
+      if(!grants.length){
+        const empty=el('div',undefined,'gpt-empty');
+        empty.append(icon('file'),el('strong','尚未授权文档'),
+          el('p',source?'连接时请在栖物的授权页勾选「'+(source.title||'当前文档')+'」。':'在 ChatGPT 添加栖物后，回到这里管理可以读取的内容。'));
+        list.append(empty);
+      }
+    }catch(err){list.replaceChildren(el('p',err.message),button('重试',()=>load()));}
+    finally{loading=false;refresh.disabled=false;}
+  }
+  const again=()=>{if(!document.hidden)void load();};
+  window.addEventListener('focus',again);
+  const watch=new MutationObserver(()=>{
+    if(shell.isConnected)return;
+    watch.disconnect();window.removeEventListener('focus',again);
+  });
+  watch.observe(shell.closest('.workspace-page')?.parentNode||shell.parentNode,{childList:true});
+  void load();
 }
 
 // Browse a folder at a time; selecting a file from one folder survives navigating to another.
-function scopePicker(host,onChange){
+function scopePicker(host,onChange,initialSelection){
   host.innerHTML='<label class="access-field">浏览文件夹<select></select></label>'+
     '<div class="access-folder-choice"></div><div class="access-files" role="group" aria-label="单独授权的文档"></div>'+
     '<div class="access-page"></div><div class="access-summary"></div>';
   const select=host.querySelector('select'),folderChoice=host.querySelector('.access-folder-choice');
   const files=host.querySelector('.access-files'),page=host.querySelector('.access-page'),summary=host.querySelector('.access-summary');
-  const docs=new Map(),folders=new Map(),allFolders=new Map();
+  const docs=initialSelection?.docs||new Map(),folders=initialSelection?.dirs||new Map(),allFolders=new Map();
   const payload=()=>({documentIds:[...docs.keys()],folderIds:[...folders.keys()]});
   const count=()=>docs.size+folders.size;
   function refreshSelection(){
@@ -256,7 +408,7 @@ async function showConsent(host,user,request,go){
   }
 }
 
-export function renderDocumentAccess(host,{user,go}){
+export function renderDocumentAccess(host,{user,go,source}){
   const request=consentRequest(),shell=el('section',undefined,'doc-access');
   const header=el('header',undefined,'v-heading');header.append(el('h1',request?'文档授权':'连接 ChatGPT'));
   const card=el('div',undefined,'panel access-card');
@@ -266,7 +418,14 @@ export function renderDocumentAccess(host,{user,go}){
       button('结束连接',()=>{clearRequest();go('organizations');},'text-button'));
   }else if(request)void showConsent(card,user,request,go);
   else{
-    header.append(button('返回云文档',()=>go('documents')));
-    void showConnections(card,user);
+    header.append(button(source?'返回当前文档':'返回云文档',()=>{
+      if(source){
+        const url=new URL(location.href);
+        url.searchParams.set('document',source.id);
+        history.replaceState(null,'',url);
+      }
+      go('documents');
+    }));
+    showConnections(card,user,source);
   }
 }

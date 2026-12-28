@@ -1,0 +1,49 @@
+.native-meta [data-ask-chatgpt] {
+  display:inline-flex; align-items:center; gap:6px; margin-inline-start:auto;
+  color:var(--accent); background:#f1ebfb; border-radius:6px; padding:6px 10px;
+  min-height:34px; font-size:.83rem; font-weight:600;
+}
+.native-meta [data-ask-chatgpt] .icon { width:16px; height:16px; }
+.native-meta [data-ask-chatgpt]:hover { background:#e8def7; }
+.native-meta [data-ask-chatgpt]:not([hidden]) + .native-word-format { margin-inline-start:0; }
+.ask-doc { width:min(510px,calc(100vw - 24px)); max-height:calc(100dvh - 28px); overscroll-behavior:contain; }
+.ask-doc .dialog-head { padding:14px 21px 10px; border-bottom:0; }
+.ask-doc-body { display:grid; grid-template-columns:minmax(0,1fr); gap:13px; padding:0 21px 20px; font-size:.88rem; line-height:1.55; }
+.ask-doc-file,.ask-doc-access,.ask-doc-actions { display:flex; align-items:center; gap:8px; }
+.ask-doc-file .icon { color:var(--accent); width:17px; height:17px; }
+.ask-doc-file strong { font-weight:600; overflow-wrap:anywhere; }
+.ask-doc [data-ask-dirty] { color:#845115; font-size:.82rem; }
+.ask-doc-access { justify-content:space-between; padding:9px 11px; font-size:.82rem; border-radius:8px; color:#645577; background:#f6f4f9; }
+.ask-doc-access[data-state=active] { color:#27635b; background:#edf8f4; }
+.ask-doc-access button { flex:none; padding:4px 3px; text-decoration:underline; text-underline-offset:3px; font-weight:600; }
+.ask-doc-presets { display:flex; flex-wrap:wrap; gap:7px; }
+.ask-doc-presets button { padding:6px 11px; min-height:35px; border:1px solid var(--line); border-radius:7px; font-size:.84rem; }
+.ask-doc-presets button:hover { border-color:#cdbde5; }
+.ask-doc-presets button[aria-pressed=true] { background:#f2ecfa; border-color:#ab8fd7; color:#644398; font-weight:600; }
+.ask-doc-question { display:grid; gap:6px; font-weight:600; }
+.ask-doc textarea {
+  display:block; box-sizing:border-box; width:100%; min-width:0; resize:vertical; font:inherit;
+  font-weight:400; line-height:1.6; color:var(--ink); background:#fff; padding:10px 12px;
+  border:1px solid #dcd5e6; border-radius:8px;
+}
+.ask-doc details { font-size:.82rem; min-width:0; }
+.ask-doc summary { cursor:pointer; color:var(--accent); }
+.ask-doc textarea[readonly] { margin-top:7px; background:#fbfafd; color:#544c61; }
+.ask-doc-help,.ask-doc-result { color:var(--subtle); font-size:.82rem; overflow-wrap:anywhere; }
+.ask-doc-actions { justify-content:flex-end; }
+.ask-doc-actions button { min-height:39px; }
+.ask-doc-result:has(span:empty) { display:none; }
+.ask-doc-result a { color:var(--accent); text-underline-offset:3px; }
+@media(max-width:520px){
+  .ask-doc .dialog-head { padding:10px 14px 8px; }
+  .ask-doc-body { padding:0 14px 14px; gap:11px; }
+  .ask-doc-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ask-doc textarea { font-size:16px; }
+  .ask-doc-actions button { padding-inline:10px; min-height:43px; }
+  .ask-doc-presets button,.native-meta [data-ask-chatgpt] { min-height:40px; }
+  .ask-doc-actions { justify-content:stretch; }
+  .ask-doc-actions .primary-button { flex:auto; }
+}
+@media(max-width:335px){
+  .ask-doc-actions { display:grid; }
+}

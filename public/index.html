@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="./document-outline.css">
   <link rel="stylesheet" href="./text-edit-actions.css">
   <link rel="stylesheet" href="./document-collaboration.css">
+  <link rel="stylesheet" href="./chatgpt-connection.css">
+  <link rel="stylesheet" href="./ask-chatgpt.css">
   <link rel="stylesheet" href="./feishu-documents.css">
   <link rel="stylesheet" href="./document-folders.css">
   <link rel="stylesheet" href="./drives.css">
@@ -57,6 +59,7 @@
     <symbol id="i-panels" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/></symbol>
     <symbol id="i-project" viewBox="0 0 24 24"><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><rect x="2.5" y="6" width="19" height="14.5" rx="2"/><path d="M2.5 11.5c4.8 2.2 14.2 2.2 19 0M10.5 12.8v2h3v-2"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5.5 3v-3A2 2 0 0 1 3 15.5v-9a2 2 0 0 1 2-2zM7.5 9h9m-9 4h6"/></symbol>
+    <symbol id="i-assistant" viewBox="0 0 24 24"><path d="M9.7 4.2c.9 5.6 2.7 7.6 8.3 8.5-5.6.9-7.4 2.7-8.3 8.3-.9-5.6-2.8-7.4-8.2-8.3 5.4-.9 7.3-2.9 8.2-8.5Z"/><path d="M18.4 2.5c.4 2.6 1.3 3.5 3.9 3.9-2.6.4-3.5 1.3-3.9 3.9-.4-2.6-1.3-3.5-3.9-3.9 2.6-.4 3.5-1.3 3.9-3.9Z"/></symbol>
     <symbol id="i-sidebar-toggle" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/><path class="sidebar-arrow" d="m16.5 9-3 3 3 3"/></symbol>
   </svg>
 
@@ -80,6 +83,7 @@
       <button type="button" data-view="transfers" class="nav-link"><svg class="icon"><use href="#i-transfer"/></svg><span>传输记录</span></button>
       <button type="button" data-view="repositories" class="nav-link"><svg class="icon"><use href="#i-code"/></svg><span>代码仓库</span></button>
       <button type="button" data-view="documents" class="nav-link"><svg class="icon"><use href="#i-file"/></svg><span>云文档</span></button>
+      <button type="button" data-view="doc-access" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-assistant"/></svg><span>ChatGPT</span></button>
       <p class="nav-label next">组织与账号</p>
       <button type="button" data-view="members" class="nav-link"><svg class="icon"><use href="#i-roles"/></svg><span>组织成员</span></button>
       <button type="button" data-view="settings" class="nav-link"><svg class="icon"><use href="#i-settings"/></svg><span>存储设置</span></button>

@@ -1,0 +1,93 @@
+.gpt-hub { gap:0; min-width:0; color:var(--ink); }
+.gpt-hub a { text-decoration:none; }
+.gpt-hub h2,.gpt-hub h3,.gpt-hub p { margin:0; }
+.gpt-hub h2 { font-size:1.06rem; line-height:1.4; font-weight:650; }
+.gpt-hub p { line-height:1.72; overflow-wrap:anywhere; }
+.gpt-hub button { gap:5px; }
+.gpt-hub .text-button,.gpt-link { color:var(--accent); font-size:.85rem; font-weight:550; }
+.gpt-hub .text-button svg.icon,.gpt-hub .primary-button svg.icon { width:16px; height:16px; }
+.gpt-hub .text-button { display:inline-flex; align-items:center; padding:5px 0; }
+.gpt-hub .gpt-link:is(:focus-visible,:hover) { text-decoration:underline; text-underline-offset:4px; }
+.gpt-intro { display:flex; align-items:center; gap:15px; margin:0 0 22px; padding:4px 0; }
+.gpt-intro h2 { font-size:1.23rem; font-weight:650; margin-bottom:3px; }
+.gpt-intro p,.gpt-steps p,.gpt-usage p,.gpt-empty p { color:var(--subtle); font-size:.88rem; }
+.gpt-symbol { display:grid; place-items:center; background:#eae3f6; border-radius:15px; width:56px; height:56px; flex:none; color:#6d4ba3; }
+.gpt-symbol .icon { height:31px; width:31px; stroke-width:1.45; }
+.gpt-grid { display:grid; grid-template-columns:minmax(0,1.16fr) minmax(0,1fr); align-items:start; gap:18px; min-width:0; }
+.gpt-grid>.panel { display:grid; min-width:0; padding:clamp(16px,2vw,28px); gap:16px; }
+.gpt-line { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+.gpt-health { font-size:.78rem; line-height:1.5; display:inline-flex; align-items:center; gap:6px; color:var(--subtle); }
+.gpt-health::before { content:""; border-radius:50%; width:7px; height:7px; background:currentColor; }
+.gpt-health[data-tone="ok"] { color:#14735b; }
+.gpt-health[data-tone="bad"],.gpt-hub .gpt-warning { color:#944536; }
+.gpt-health[data-tone="waiting"] { color:#936322; }
+.gpt-setup-content { display:grid; gap:16px; min-width:0; }
+.gpt-setup-content>.text-button,.gpt-setup-content>a { justify-self:start; }
+.gpt-address { display:flex; align-items:flex-end; gap:8px; }
+.gpt-address label { flex:1; min-width:0; font-size:.84rem; color:var(--subtle); font-weight:500; }
+.gpt-address input,.gpt-advanced input { min-height:40px; color:var(--ink); padding-inline:10px; font:500 .86rem/1.4 Consolas,monospace; background:#faf9fc; }
+.gpt-address input:focus-visible { outline-offset:1px; }
+.gpt-address button { flex:none; min-height:40px; }
+.gpt-setup-content .access-tools { gap:10px 18px; }
+.gpt-setup-content .access-tools button { min-height:41px; }
+.gpt-steps { list-style:none; padding:20px 0 0; border-top:1px solid var(--line); display:grid; gap:18px; margin:4px 0; }
+.gpt-steps li { position:relative; padding-left:38px; counter-increment:step; }
+.gpt-steps li::before {
+  position:absolute; inset:0 auto auto 0; display:grid; place-items:center; width:25px; height:25px;
+  content:counter(step); background:#f0ebf9; color:var(--accent); font-size:.82rem; font-weight:650; border-radius:50%;
+}
+.gpt-steps li:not(:last-child)::after { content:''; position:absolute; top:30px; bottom:-12px; left:12px; width:1px; background:#e6dff2; }
+.gpt-steps strong,.gpt-usage h3 { font-size:.94rem; line-height:1.65; font-weight:600; }
+.gpt-steps p { margin-top:2px; }
+.gpt-advanced { border-top:1px solid var(--line); padding-top:16px; min-width:0; }
+.gpt-advanced summary,.gpt-hub .access-grant summary { cursor:pointer; color:var(--subtle); font-size:.85rem; }
+.gpt-advanced summary:hover,.gpt-hub .access-grant summary:hover { color:var(--accent); }
+.gpt-advanced .access-field { margin-top:12px; font-size:.83rem; }
+.gpt-advanced p { margin-top:10px; }
+.gpt-authorizations>.access-muted { margin-top:-13px; }
+.gpt-empty { display:grid; justify-items:center; text-align:center; gap:7px; padding:28px 18px; border-radius:10px; background:#f9f8fc; }
+.gpt-empty strong { font-size:.94rem; }
+.gpt-empty .icon { color:var(--accent); width:28px; height:28px; margin-bottom:5px; }
+.gpt-empty p { max-width:21em; }
+.gpt-usage { display:grid; gap:6px; justify-items:start; border-top:1px solid var(--line); padding-top:16px; }
+.gpt-hub .access-grants,.gpt-hub .access-grant { min-width:0; }
+.gpt-hub .access-grant { align-items:center; gap:12px; padding:16px 0; overflow-wrap:anywhere; }
+.gpt-hub .access-grant:last-child { padding-bottom:2px; }
+.gpt-hub .access-grant>.access-tools,.gpt-hub .access-grant>p,.gpt-included { grid-column:1/-1; }
+.gpt-hub .access-grant .text-button { color:#9b4753; padding:8px; }
+.gpt-hub .access-grant ul { font-size:.84rem; line-height:1.8; margin:8px 0 0; padding-left:1.35em; max-height:14rem; overflow:auto; }
+.gpt-source,.gpt-included { color:var(--accent); font-size:.84rem; }
+.gpt-source { background:#f4f0fa; border-radius:8px; padding:8px 12px; }
+.gpt-scope-dialog { width:min(580px,calc(100% - 24px)); padding:clamp(14px,2.5vw,24px); overflow-wrap:anywhere; }
+.gpt-scope-dialog[open] { display:grid; gap:14px; }
+.gpt-scope-dialog .access-tools { justify-content:flex-end; }
+.gpt-scope-dialog .access-picker { min-inline-size:0; }
+.gpt-scope-dialog .access-summary { overflow:auto; max-height:8rem; padding:6px; }
+.gpt-scope-dialog .access-files { padding-left:5px; }
+.doc-access .access-picker .access-field,.doc-access .access-picker .access-choice { min-width:0; overflow-wrap:anywhere; }
+.doc-access .access-picker select { max-width:100%; }
+@media(max-width:1160px){
+  .gpt-grid { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:590px){
+  .gpt-intro { align-items:flex-start; gap:10px; margin-bottom:14px; }
+  .gpt-intro h2 { font-size:1.05rem; }
+  .gpt-intro p { font-size:.82rem; }
+  .gpt-symbol { width:38px; height:38px; border-radius:10px; }
+  .gpt-symbol .icon { width:24px; height:24px; }
+  .gpt-grid { gap:12px; }
+  .gpt-grid>.panel { gap:14px; }
+  .gpt-hub .text-button { min-height:38px; }
+  .gpt-address input { font-size:.79rem; }
+  .gpt-address .secondary-button { padding-inline:8px; font-size:.8rem; }
+  .gpt-setup-content .access-tools { gap:12px; }
+  .gpt-steps li { padding-left:33px; }
+  .gpt-hub .access-grant { gap:8px; }
+  .gpt-hub .access-grant .access-tools { gap:3px; }
+}
+@media(max-width:380px){
+  .gpt-setup-content .primary-button { width:100%; }
+  .gpt-setup-content .access-tools { justify-content:center; }
+  .gpt-hub .access-grant { grid-template-columns:minmax(0,1fr); }
+  .gpt-scope-dialog .access-picker { padding:10px; }
+}

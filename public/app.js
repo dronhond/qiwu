@@ -20,7 +20,7 @@ import {renderDrives} from './drives.js';
 const $ = selector => document.querySelector(selector);
 const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-'+name+'"></use></svg>';
-const screens = {dashboard:'工作台',projects:'项目管理',chat:'团队聊天',library:'文件库',drives:'团队网盘',transfers:'传输记录',repositories:'代码仓库',documents:'云文档','doc-access':'文档授权','feishu-documents':'飞书云文档','tencent-documents':'已连接的腾讯文档',members:'组织成员',account:'我的账号',organizations:'我的组织',invitation:'组织邀请',settings:'存储设置'};
+const screens = {dashboard:'工作台',projects:'项目管理',chat:'团队聊天',library:'文件库',drives:'团队网盘',transfers:'传输记录',repositories:'代码仓库',documents:'云文档','doc-access':'ChatGPT','feishu-documents':'飞书云文档','tencent-documents':'已连接的腾讯文档',members:'组织成员',account:'我的账号',organizations:'我的组织',invitation:'组织邀请',settings:'存储设置'};
 const demo = location.protocol==='file:';
 let account, transfers, presence, ready=false;
 function allowed(view) {
@@ -34,7 +34,7 @@ function allowed(view) {
   const permission={settings:'files',library:'files',drives:'files',transfers:'files',repositories:'repositories',documents:'documents','feishu-documents':'documents','tencent-documents':'documents'}[view];
   return !permission || account.isAdmin || account.permissions.includes(permission);
 }
-let mountedView, mountedInvite, viewHost, stopChat;
+let mountedView, mountedInvite, viewHost, stopChat, connectionDocument;
 const providers = {cos:'腾讯云 COS',local:'本机存储',browser:'本机试用',r2:'Cloudflare R2',s3:'S3 对象存储',offline:'未连接',loading:'正在读取'};
 const filters = {all:'所有类型',source:'源文件',images:'图像',other:'其他'};
 const state = {view:'dashboard',backend:'loading',files:[],filter:'all',loadError:'',folder:'美术素材'};
@@ -148,7 +148,7 @@ function render() {
   $('#breadcrumb-current').textContent=screens[state.view];
   document.title=screens[state.view]+(account?.activeOrganization?' · '+account.activeOrganization.name:'')+' · 栖物';
   for(const item of document.querySelectorAll('.nav-link[data-view]')){
-    const active=item.dataset.view===state.view || item.dataset.view==='documents' && ['doc-access','feishu-documents','tencent-documents'].includes(state.view);
+    const active=item.dataset.view===state.view || item.dataset.view==='documents' && ['feishu-documents','tencent-documents'].includes(state.view);
     item.classList.toggle('is-active',active);
     if(active) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
   }
@@ -190,7 +190,7 @@ function render() {
     }
   }
   else if(state.view==='doc-access'){
-    if(changed)renderDocumentAccess(viewHost,{user:account,go});
+    if(changed)renderDocumentAccess(viewHost,{user:account,go,source:connectionDocument});
   }
   else if(state.view==='feishu-documents'){
     if(changed){
@@ -223,7 +223,7 @@ async function showExistingDocumentConnections(host) {
     link.textContent='打开已连接的腾讯文档';host.after(link);
   }catch{}
 }
-function go(view) {
+function go(view,source) {
   if(!ready)return;
   const invite=!demo && view.startsWith('invite=')?view.slice(7):null;
   if(invite!==null)view='invitation';
@@ -234,6 +234,7 @@ function go(view) {
     return;
   }
   const navigatingFromDrawer=document.body.classList.contains('nav-open');
+  if(view!==state.view)connectionDocument=view==='doc-access'?source:null;
   closeMenu();
   if(dialog.open) dialog.close();
   state.view=view;
@@ -416,7 +417,10 @@ async function openFile(f) {
 }
 document.addEventListener('click',e=>{
   const nav=e.target.closest('[data-view]');
-  if(nav){go(nav.dataset.view);return;}
+  if(nav){
+    const source=nav.dataset.connectDocument?{id:nav.dataset.connectDocument,title:nav.dataset.connectTitle}:null;
+    go(nav.dataset.view,source);return;
+  }
   const file=e.target.closest('[data-file]');
   if(file){
     openFile(state.files.find(f=>f.key===file.dataset.file));return;
