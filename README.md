@@ -52,11 +52,12 @@ codex mcp login qiwu --scopes documents.read,offline_access
 ```toml
 [mcp_servers.qiwu]
 url = "https://workspace.example/qiwu/mcp"
-oauth_resource = "https://workspace.example/qiwu/mcp"
 scopes = ["documents.read", "offline_access"]
 enabled_tools = ["search", "fetch"]
 required = false
 ```
+
+Codex 会从栖物的元数据读取资源地址。请勿再为 `qiwu` 设置 `oauth_resource`。在 Codex CLI 0.153.4 上这会导致登录请求包含两个 `resource` 参数，并收到 `invalid_request`。
 
 1. 在发起登录的电脑上打开栖物授权页。确认组织，只勾选要共享的文档或文件夹，点击「允许只读访问」。回调只发往此次登录注册的本机端口。请勿转发授权链接。
 2. 登录成功后，在使用同一用户配置和凭据存储的 Codex 新会话中试试「用 qiwu 列出已授权文档，再读取我指定文档的最新正文」。`search` 按标题检索，`fetch` 按编号读取最新保存的正文。文件夹授权包含子文件夹和以后移入的文档。未保存的修改、批注及写入操作不在工具范围内。
