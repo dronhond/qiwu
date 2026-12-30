@@ -15,34 +15,34 @@ const entries = [
   ['cloud','团队网盘'],['code','代码仓库'],['file','云文档'],['roles','组织成员']
 ];
 const captions = [
-  ['file','云文档','在同一份文档上讨论','用标题整理大纲，插入图片和表格。选中一句话添加批注，作者可以直接在原文旁查看反馈。'],
-  ['project','项目管理','每个项目都有负责人','发布项目时指定负责人和截止时间。负责人提交交付成果后，由有权限的成员验收。'],
-  ['folder','文件库','把素材放在统一的目录里','连接腾讯云 COS，在浏览器中直接上传、预览和下载文件。整理素材时可以改名，或移到其他目录。'],
-  ['chat','团队聊天','把讨论留在项目组里','管理员可以为项目建立工作群。要单独确认细节时，查看成员在线状态，直接发起私聊。']
+  ['file','云文档','把修改意见留在分镜旁','把分镜图放进策划文档，选中镜头描述添加批注。动画师打开原文，就能看到大家对节奏的建议。'],
+  ['project','项目管理','从分镜定稿到动画验收','为原画、动画和关卡开发指定负责人。获得验收权限的制作人可以查看交付说明，验收通过或退回修改。'],
+  ['folder','文件库','按场景整理制作素材','连接腾讯云 COS，按场景归档原画、动画和配乐。团队成员可以直接在浏览器中上传、预览和下载素材。'],
+  ['chat','团队聊天','美术、动画和程序一起定细节','在制作群里确认镜头时长和进场时机。需要单独对接时，查看同事的在线状态，直接发起私聊。']
 ];
 const pin = '<svg viewBox="0 0 24 24" width="19" height="19"><path fill="currentColor" stroke="white" stroke-width="1.6" d="m2 2 19 9-9 2-2 9Z"/></svg>';
 function documentView(){
   return `<div class="qw-paper">
     <div class="qw-article">
-      <h3>夏日海岛拍摄计划</h3>
+      <h3>《潮汐岛》开场分镜</h3>
       <div class="qw-meta">${avatar(0)}许初<span>更新于 10:24</span></div>
       ${picture}
-      <h4>01　拍摄主题</h4>
-      <p>以海风和帆船为线索，记录<mark>清晨第一束光</mark>落在海面上的瞬间。</p>
+      <h4>镜头 01　驶入灯塔湾</h4>
+      <p>帆船驶入海湾，<mark>镜头推向灯塔</mark>。灯光亮起，玩家接管小船。</p>
       <div class="qw-pointer">${pin}<b>陆川</b></div>
     </div>
     <aside class="qw-notes"><strong>${icon('chat')}批注</strong>
       <div><b>${avatar(1)}陆川<time>10:18</time></b>
-      <blockquote>清晨第一束光</blockquote>
-      <p>日出前半小时到码头，先拍一组帆船的远景吧。</p>
-      <b>${avatar(0)}许初<time>10:24</time></b><p>好，我来补充分镜。</p></div>
+      <blockquote>镜头推向灯塔</blockquote>
+      <p>先留两秒全景，让玩家看清航线。</p>
+      <b>${avatar(0)}许初<time>10:24</time></b><p>好，灯塔亮起时再切近景。</p></div>
     </aside></div>`;
 }
 function projectsView(){
   const rows = [
-    ['拍摄方案定稿',0,'06 月 12 日','已验收'],['海岛取景勘察',1,'06 月 15 日','待验收'],
-    ['夏日主题海报',2,'06 月 18 日','进行中'],['短片现场拍摄',1,'06 月 21 日','进行中'],
-    ['主题音乐制作',3,'06 月 25 日','进行中']
+    ['开场分镜定稿',0,'06 月 12 日','已验收'],['灯塔湾场景原画',1,'06 月 15 日','待验收'],
+    ['帆船入港动画',2,'06 月 18 日','进行中'],['新手关卡开发',3,'06 月 21 日','进行中'],
+    ['港口配乐录制',0,'06 月 25 日','进行中']
   ];
   return `<div class="qw-projects"><h3>项目管理</h3>
     <div>项目名称<span>负责人</span><time>截止日期</time><span>项目状态</span></div>
@@ -51,16 +51,16 @@ function projectsView(){
     </div>`;
 }
 function filesView(){
-  return `<div class="qw-files"><h3>海岛拍摄素材</h3>
-    <div>${['原始照片','平面设计','视频素材','拍摄脚本'].map(name=>'<span>'+icon('folder')+name+'</span>').join('')}</div>
-    <div>${['海湾全景.png','码头取景.png','远山与海.png','风帆特写.png'].map(name=>'<div><div>'+picture+'</div>'+name+'</div>').join('')}</div>
-    <p>${icon('upload')}风帆特写.png <span></span>上传完成</p></div>`;
+  return `<div class="qw-files"><h3>潮汐岛 · 灯塔湾</h3>
+    <div>${['场景原画','角色设定','过场动画','音乐音效'].map(name=>'<span>'+icon('folder')+name+'</span>').join('')}</div>
+    <div>${['海湾全景.png','灯塔设定.png','远山背景.png','帆船原画.png'].map(name=>'<div><div>'+picture+'</div>'+name+'</div>').join('')}</div>
+    <p>${icon('upload')}帆船原画.png <span></span>上传完成</p></div>`;
 }
 function chatView(){
   return `<div class="qw-talk">
-    <aside><b>工作群</b><strong>海岛拍摄组</strong>品牌设计组<b>私聊</b>${people.slice(1).map((p,i)=>'<span>'+avatar(i+1)+p+'</span>').join('')}</aside>
-    <div><strong>海岛拍摄组</strong>
-    ${[[1,'今天的取景图已放进文件库，大家看看。'],[2,'第二个机位很适合横版海报。'],[0,'那就用「海湾全景」做横版封面吧。'],[1,'可以！我再补一张竖版。']].map(([i,message])=>`
+    <aside><b>工作群</b><strong>潮汐岛制作组</strong>关卡设计组<b>私聊</b>${people.slice(1).map((p,i)=>'<span>'+avatar(i+1)+p+'</span>').join('')}</aside>
+    <div><strong>潮汐岛制作组</strong>
+    ${[[1,'灯塔湾的原画交了，等主美验收。'],[2,'开场全景还是两秒吗？'],[0,'对，灯塔亮起后切到玩家视角。'],[3,'好，我来接小船的操作。']].map(([i,message])=>`
       <div class="qw-message ${i===0?'qw-mine':''}">${avatar(i)}<div>${people[i]}<p>${message}</p></div></div>`).join('')}
     </div></div>`;
 }
@@ -91,8 +91,8 @@ function home(){
   </div></header>
   <main class="qw-main">
     <section class="qw-hero">
-      <h1>一个工作台<span class="qw-comma">，</span><span>连接整个团队</span></h1>
-      <p>在栖物，一起写文档、管项目、共享文件，<wbr>随时和团队沟通。</p>
+      <h1>游戏与动漫团队的<span>下一代协作平台</span></h1>
+      <p>从玩法策划到过场动画，<span>在栖物讨论分镜、交付原画、验收项目。</span></p>
       <div><button class="qw-primary" data-welcome-register>立即开始 ${arrow}</button>
       <button class="qw-secondary" data-welcome-tour>${play} 查看演示</button></div>
     </section>
@@ -126,7 +126,7 @@ export function entryView(user,{hash,search}){
 }
 
 export function showWelcome(root){
-  document.title='栖物 Qiwu · 团队协作工作台';
+  document.title='栖物 Qiwu · 游戏与动漫团队的下一代协作平台';
   root.innerHTML=home();
   root.hidden=false;
   const tour=root.querySelector('#welcome-tour');

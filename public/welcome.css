@@ -22,7 +22,7 @@
 #welcome .qw-secondary:hover {background: #f9fbff; border-color: #97acfa}
 .qw-main {max-width:none; padding: 0 0 74px; background: url(./breeze.svg) center 65px/100% 780px no-repeat, linear-gradient(#fff 0%, #f1f7ff 43%, #edf5ff 65%, white 97%)}
 .qw-hero {text-align: center; padding: clamp(54px,5.3vw,92px) 12px clamp(46px,4.5vw,78px)}
-.qw-hero h1 {font-size: clamp(38px,4.65vw,80px); line-height: 1.28; letter-spacing: -.025em; font-weight: 700; color: #11192b}
+.qw-hero h1 {font-size: clamp(36px,4.45vw,76px); line-height: 1.28; letter-spacing: -.025em; font-weight: 700; color: #11192b}
 .qw-hero h1 span:last-child {color: var(--blue)}
 .qw-hero p {font-size: clamp(16px,1.35vw,22px); line-height: 1.65; color: #566174; margin: 20px auto 30px; text-wrap:balance}
 .qw-hero>div {display: flex; justify-content:center; gap:16px}
@@ -192,9 +192,9 @@
   .qw-header nav {display:none}
   .qw-main {background-size:165% 530px,auto; padding-bottom:46px}
   .qw-hero {padding:48px 0 34px}
-  .qw-hero h1 {font-size:clamp(35px,9.5vw,45px); line-height:1.25; letter-spacing:-.036em}
-  .qw-hero h1 .qw-comma {display:none}
-  .qw-hero h1 span:last-child {display:block}
+  .qw-hero h1 {font-size:clamp(31px,9.25vw,44px); line-height:1.25; letter-spacing:-.036em}
+  .qw-hero h1 span:last-child, .qw-hero p span {display:block}
+  .qw-article p {text-wrap:balance}
   .qw-hero p {width:88%; max-width:22em; font-size:15px; margin:16px auto 24px}
   .qw-hero>div {gap:11px}
   #welcome .qw-hero button {height:44px; font-size:15px; padding:0 19px; gap:7px}
