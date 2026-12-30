@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import {readSetting, writeSetting, SettingError} from './configuration.mjs';
 import {sendEmailCode, smtpAuthRejected} from './email-provider.mjs';
 
@@ -138,7 +139,7 @@ export async function mailRelayRoute(request,env) {
     const supplied=Uint8Array.from(signature.match(/../g),pair=>Number.parseInt(pair,16));
     if (!await crypto.subtle.verify('HMAC',key,supplied,signatureInput(time,nonce,body))) unauthenticated();
     let data;
-    try {data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body));} catch {throw new SettingError(400,'请求内容无效。');}
+    try {data=parseRequestJSON(new TextDecoder('utf-8',{fatal:true}).decode(body));} catch {throw new SettingError(400,'请求内容无效。');}
     if (!validMail(data)) throw new SettingError(400,'请求内容无效。');
     await reserve(env,key,time,nonce,data.to);
     await sendEmailCode(env,data.to,data.code,data.purpose);

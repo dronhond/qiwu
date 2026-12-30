@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import {connectionOrg, readConnection, writeConnection, SettingError} from './configuration.mjs';
 import {activeOrganizationMembers,getGroup} from './organization.mjs';
 
@@ -36,7 +37,7 @@ async function form(request, allowed) {
     }
   } finally { reader.releaseLock(); }
   let data;
-  try { data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,length))); }
+  try { data = parseRequestJSON(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,length))); }
   catch { fail(400,'项目数据格式无效。'); }
   if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some(k=>!allowed.includes(k))) fail(400,'项目字段无效。');
   if (typeof data.requestId !== 'string' || !uuid.test(data.requestId)) fail(400,'请求编号无效。');

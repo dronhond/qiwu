@@ -86,12 +86,24 @@ function groupIcon(f) {
   return '<span class="file-icon tone-'+tone+'">'+icon(grp==='source'?'layers':grp==='images'?'image':f.name.endsWith('.gpl')?'palette':'file')+'</span>';
 }
 function rows(files) {
-  return files.map(f=>{
-    const ref=escapeHTML(f.key);
+  const fragment=document.createDocumentFragment();
+  for(const f of files){
     const dir=f.key.slice(0,Math.max(0,f.key.lastIndexOf('/')))||'根目录';
     const ext=f.name.includes('.')?f.name.split('.').at(-1).slice(0,12).toUpperCase():'文件';
-    return '<tr><td><div class="file-cell">'+groupIcon(f)+'<span class="row-name"><button class="filename-btn" data-file="'+ref+'">'+escapeHTML(f.name)+'</button><small>'+escapeHTML(dir)+'</small></span></div></td><td><span class="type-tag">'+escapeHTML(ext)+'</span></td><td>'+formatSize(f.size)+'</td><td>'+stamp(f.modified)+'</td><td><button class="icon-button" data-file="'+ref+'" aria-label="'+escapeHTML(f.name)+' 的文件操作">'+icon('more')+'</button></td></tr>';
-  }).join('');
+    const row=document.createElement('tr');
+    row.innerHTML='<td><div class="file-cell">'+groupIcon(f)+'<span class="row-name"><button type="button" class="filename-btn"></button><small></small></span></div></td>'+
+      '<td><span class="type-tag"></span></td><td></td><td></td><td><button type="button" class="icon-button">'+icon('more')+'</button></td>';
+    const name=row.querySelector('.filename-btn'),more=row.querySelector('.icon-button');
+    name.dataset.file=more.dataset.file=f.key;
+    more.setAttribute('aria-label',f.name+' 的文件操作');
+    name.textContent=f.name;
+    row.querySelector('small').textContent=dir;
+    row.querySelector('.type-tag').textContent=ext;
+    row.cells[2].textContent=formatSize(f.size);
+    row.cells[3].textContent=stamp(f.modified);
+    fragment.append(row);
+  }
+  return fragment;
 }
 function provider() { return providers[state.backend] || '未连接'; }
 function renderHome() {
@@ -114,7 +126,7 @@ function renderHome() {
   const matches=state.files.filter(f=>(state.filter==='all'||kind(f)===state.filter)&&(f.key+' '+f.name).toLocaleLowerCase().includes(term));
   const recentBody=$('#recent-body');
   if(matches.length) {
-    recentBody.innerHTML=rows(matches.slice(0,5));
+    recentBody.replaceChildren(rows(matches.slice(0,5)));
   } else {
     recentBody.replaceChildren();
     const empty=recentBody.insertRow().insertCell();

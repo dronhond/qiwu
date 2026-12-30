@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import {readConnection,writeConnection,isConfigAdmin,SettingError,connectionOrg} from './configuration.mjs';
 import {readDocumentCatalog,writeDocumentCatalog,requireDocumentFolder,documentFolderRoutes} from './document-folders.mjs';
 import {documentCollaboration,retireDocumentRoom} from './doc-collaboration.mjs';
@@ -30,7 +31,7 @@ async function form(request,allowed,limit=bodyLimit) {
     }
   }finally{reader.releaseLock();}
   let data;
-  try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));}
+  try{data=parseRequestJSON(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));}
   catch{fail(400,'文档格式无效。');}
   if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!allowed.includes(k)))fail(400,'文档字段无效。');
   return data;

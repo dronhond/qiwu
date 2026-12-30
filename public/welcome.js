@@ -7,74 +7,20 @@ const play = shape('<path fill="currentColor" d="M7 5v14l12-7z"/>');
 const pause = shape('<path stroke-width="3.5" d="M8.5 6v12m7-12v12"/>');
 const logo = '<svg width="38" height="38" aria-hidden="true"><use href="#i-qiwu"/></svg>栖物';
 const github = '<a href="https://github.com/dronhond/qiwu" target="_blank" rel="noopener noreferrer">开源仓库'+northEast+'</a>';
-const people = ['许初','陆川','林音','陈青'];
-const avatar = i => '<span class="qw-face qw-face-'+i+'">'+people[i][0]+'</span>';
-const picture = '<img class="qw-photo" alt="" src="./summer-coast.svg" width="1000" height="300">';
-const entries = [
-  ['grid','工作台'],['project','项目管理'],['chat','团队聊天'],['folder','文件库'],
-  ['cloud','团队网盘'],['code','代码仓库'],['file','云文档'],['roles','组织成员']
-];
 const captions = [
-  ['file','云文档','把修改意见留在分镜旁','把分镜图放进策划文档，选中镜头描述添加批注。动画师打开原文，就能看到大家对节奏的建议。'],
+  ['file','云文档','把修改意见留在分镜旁','选中一句镜头描述，留下批注。动画师打开文档，就能看到对应的修改建议，直接回复。'],
   ['project','项目管理','从分镜定稿到动画验收','为原画、动画和关卡开发指定负责人。获得验收权限的制作人可以查看交付说明，验收通过或退回修改。'],
   ['folder','文件库','按场景整理制作素材','连接腾讯云 COS，按场景归档原画、动画和配乐。团队成员可以直接在浏览器中上传、预览和下载素材。'],
   ['chat','团队聊天','美术、动画和程序一起定细节','在制作群里确认镜头时长和进场时机。需要单独对接时，查看同事的在线状态，直接发起私聊。']
 ];
-const pin = '<svg viewBox="0 0 24 24" width="19" height="19"><path fill="currentColor" stroke="white" stroke-width="1.6" d="m2 2 19 9-9 2-2 9Z"/></svg>';
-function documentView(){
-  return `<div class="qw-paper">
-    <div class="qw-article">
-      <h3>《潮汐岛》开场分镜</h3>
-      <div class="qw-meta">${avatar(0)}许初<span>更新于 10:24</span></div>
-      ${picture}
-      <h4>镜头 01　驶入灯塔湾</h4>
-      <p>帆船驶入海湾，<mark>镜头推向灯塔</mark>。灯光亮起，玩家接管小船。</p>
-      <div class="qw-pointer">${pin}<b>陆川</b></div>
-    </div>
-    <aside class="qw-notes"><strong>${icon('chat')}批注</strong>
-      <div><b>${avatar(1)}陆川<time>10:18</time></b>
-      <blockquote>镜头推向灯塔</blockquote>
-      <p>先留两秒全景，让玩家看清航线。</p>
-      <b>${avatar(0)}许初<time>10:24</time></b><p>好，灯塔亮起时再切近景。</p></div>
-    </aside></div>`;
-}
-function projectsView(){
-  const rows = [
-    ['开场分镜定稿',0,'06 月 12 日','已验收'],['灯塔湾场景原画',1,'06 月 15 日','待验收'],
-    ['帆船入港动画',2,'06 月 18 日','进行中'],['新手关卡开发',3,'06 月 21 日','进行中'],
-    ['港口配乐录制',0,'06 月 25 日','进行中']
-  ];
-  return `<div class="qw-projects"><h3>项目管理</h3>
-    <div>项目名称<span>负责人</span><time>截止日期</time><span>项目状态</span></div>
-    ${rows.map(([title,user,date,status],i)=>`<div><strong>${icon('project')}${title}</strong>
-      <span>${avatar(user)}${people[user]}</span><time>${date}</time><span><em class="qw-status-${i}">${status}</em></span></div>`).join('')}
-    </div>`;
-}
-function filesView(){
-  return `<div class="qw-files"><h3>潮汐岛 · 灯塔湾</h3>
-    <div>${['场景原画','角色设定','过场动画','音乐音效'].map(name=>'<span>'+icon('folder')+name+'</span>').join('')}</div>
-    <div>${['海湾全景.png','灯塔设定.png','远山背景.png','帆船原画.png'].map(name=>'<div><div>'+picture+'</div>'+name+'</div>').join('')}</div>
-    <p>${icon('upload')}帆船原画.png <span></span>上传完成</p></div>`;
-}
-function chatView(){
-  return `<div class="qw-talk">
-    <aside><b>工作群</b><strong>潮汐岛制作组</strong>关卡设计组<b>私聊</b>${people.slice(1).map((p,i)=>'<span>'+avatar(i+1)+p+'</span>').join('')}</aside>
-    <div><strong>潮汐岛制作组</strong>
-    ${[[1,'灯塔湾的原画交了，等主美验收。'],[2,'开场全景还是两秒吗？'],[0,'对，灯塔亮起后切到玩家视角。'],[3,'好，我来接小船的操作。']].map(([i,message])=>`
-      <div class="qw-message ${i===0?'qw-mine':''}">${avatar(i)}<div>${people[i]}<p>${message}</p></div></div>`).join('')}
-    </div></div>`;
-}
-const previews=[documentView,projectsView,filesView,chatView];
 function panel(index){
-  const [symbol,title,heading,detail]=captions[index];
-  return `<div class="qw-window" aria-hidden="true">
-    <div class="qw-rail"><strong>${logo}</strong>
-    ${entries.map(([id,label])=>'<span class="'+(symbol===id?'qw-current':'')+'">'+icon(id)+label+'</span>').join('')}
-    </div>
-    <div class="qw-content"><div class="qw-bar">${icon('sidebar-toggle')}<span>工作台</span>${icon('chevron')}<b>${title}</b>
-      <div>${[0,1,2].map(avatar).join('')}</div>${icon('more')}</div>
-      <div class="qw-view">${previews[index]()}</div></div>
-  </div><div class="qw-summary"><h2>${heading}</h2><p>${detail}</p></div>`;
+  const [id,title,heading,detail]=captions[index];
+  return `<button type="button" class="qw-window" aria-label="放大查看栖物${title}截图" aria-haspopup="dialog">
+    <picture>
+      <source media="(max-width: 640px)" srcset="./tour/${id}-mobile.webp" width="390" height="500">
+      <img class="qw-photo" src="./tour/${id}-desktop.webp" width="1200" height="620" alt="栖物${title}界面，${heading}">
+    </picture>
+  </button><div class="qw-summary"><h2>${heading}</h2><p>${detail}</p></div>`;
 }
 const faq = [
   ['如何加入已有团队？','注册并登录后，打开管理员发来的邀请链接，或进入「我的组织」输入组织号。需要审核的组织会在管理员通过申请后开放工作台。'],
@@ -103,7 +49,8 @@ function home(){
         </div>
         <button data-welcome-motion></button>
       </div>
-      <div id="qw-panel" role="tabpanel" tabindex="0"></div>
+      <div id="qw-panel" role="tabpanel"></div>
+      <dialog class="qw-zoom" aria-label="界面截图"><button type="button" aria-label="关闭大图"><img alt=""></button></dialog>
     </section>
   </main>
   <section class="qw-faq"><h2>常见问题</h2>
@@ -133,15 +80,16 @@ export function showWelcome(root){
   const tabs=[...tour.querySelectorAll('[data-tour-tab]')];
   const pane=tour.querySelector('#qw-panel');
   const toggle=tour.querySelector('[data-welcome-motion]');
+  const zoom=tour.querySelector('.qw-zoom');
+  const full=zoom.querySelector('img');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const events=new AbortController();
   const options={signal:events.signal};
-  let paused=reduce.matches, current=0, timer, visible=true;
+  let paused=reduce.matches || !!navigator.connection?.saveData, current=0, timer, visible=true;
 
   function schedule(){
     clearTimeout(timer);
-    const idle=paused || !visible || document.hidden;
-    tour.classList.toggle('qw-still',idle);
+    const idle=paused || !visible || document.hidden || zoom.open;
     toggle.setAttribute('aria-pressed',String(paused));
     toggle.title=paused?'播放演示':'暂停演示';
     toggle.setAttribute('aria-label',toggle.title);
@@ -170,13 +118,23 @@ export function showWelcome(root){
     };
     tab.onfocus=()=>{if(tab.matches(':focus-visible')){paused=true;schedule();}};
   });
+  pane.onclick=event=>{
+    if(!event.target.closest('.qw-window'))return;
+    const preview=pane.querySelector('img');
+    full.alt=preview.alt;
+    full.src=preview.currentSrc || preview.src;
+    zoom.showModal();
+    schedule();
+  };
+  zoom.onclick=()=>zoom.close();
+  zoom.onclose=()=>{if(!events.signal.aborted)schedule();};
   toggle.onclick=()=>{paused=!paused;schedule();};
   root.querySelectorAll('[data-welcome-login]').forEach(button=>button.onclick=()=>{location.hash='login';});
   root.querySelectorAll('[data-welcome-register]').forEach(button=>button.onclick=()=>{location.hash='register';});
   function scroll(target){target.scrollIntoView({behavior:reduce.matches?'instant':'smooth',block:'start'});}
   root.querySelectorAll('[data-welcome-tour]').forEach(button=>button.onclick=()=>scroll(tour));
   root.querySelector('[data-faq]').onclick=()=>scroll(root.querySelector('.qw-faq'));
-  reduce.addEventListener('change',()=>{paused=reduce.matches;schedule();},options);
+  reduce.addEventListener('change',()=>{paused=reduce.matches || !!navigator.connection?.saveData;schedule();},options);
   document.addEventListener('visibilitychange',schedule,options);
   const observer=new IntersectionObserver(([entry])=>{
     if(entry.isIntersecting!==visible){visible=entry.isIntersecting;schedule();}

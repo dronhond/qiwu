@@ -62,6 +62,7 @@ test('organization drive links support conditional CRUD without a COS bucket or 
     assert.equal((await call(endpoint,member,method,{...data,revision})).status,403);
   }
   for(const bad of [{url:'http://example.test/x'},{url:'data:text/plain,foo'},{url:'https://user:pass@example.test/s'},
+    {url:'https:///example.test/x'},{url:'https://example.test/file\u202e'},{url:input.url+'\n'},
     {kind:'executable'},{title:''},{note:'x'.repeat(501)},{accessCode:'x'.repeat(65)},{unexpected:true}]){
     assert.equal((await call(path,owner,'PATCH',{...bad,revision})).status,400);
   }

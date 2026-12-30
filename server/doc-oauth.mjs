@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import {readSetting,writeSetting,settingKey,SettingError} from './configuration.mjs';
 import {documentAccessMember} from './organization.mjs';
 import {createDocumentGrant,getDocumentGrant,familyKey} from './doc-access.mjs';
@@ -65,7 +66,7 @@ async function body(request,type){
   try{
     const text=decoder.decode(await new Blob(parts).arrayBuffer());
     if(type!=='application/json')return params(new URLSearchParams(text));
-    const data=JSON.parse(text);
+    const data=parseRequestJSON(text);
     if(!data||typeof data!=='object'||Array.isArray(data))fail();
     return data;
   }catch{fail();}

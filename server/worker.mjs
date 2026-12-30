@@ -1,4 +1,5 @@
 import { portal } from './portal.mjs';
+import { assetHeaders, protectData } from './http-policy.mjs';
 import { assets } from './assets.mjs';
 import { relaySender } from './mail-relay.mjs';
 import { docPublicEndpoint } from './doc-endpoints.mjs';
@@ -42,31 +43,14 @@ export default {
       }
       return portal(request, env);
     }
-    if (!['GET','HEAD'].includes(request.method)) return new Response(null, { status: 405 });
+    if (!['GET','HEAD'].includes(request.method)) return protectData(new Response(null, { status: 405 }));
     const entry = assets[url.pathname === '/' ? '/index.html' : url.pathname];
-    if (!Array.isArray(entry)) return new Response('未找到文件', {status: 404});
+    if (!Array.isArray(entry)) return protectData(new Response('未找到文件', {status: 404}));
     const [mime,,encoding,digest] = entry;
     const immutable=/^\/vendor\/word\/chunks\/[A-Za-z0-9_-]+-[A-Z0-9a-f]{8,64}\.(?:js|wasm)$/.test(url.pathname);
-    const headers={
-      'Content-Type': mime, 'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': immutable?'private, max-age=31536000, immutable':'private, no-cache',
-      'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' blob: data:; img-src 'self' blob: data:; connect-src 'self' https://*.myqcloud.com; object-src 'none'; base-uri 'none'; form-action 'self'"
-    };
-    const callback=url.pathname==='/feishu-callback.html';
-    if((url.pathname==='/' || url.pathname==='/index.html') && url.searchParams.has('qiwu_consent')){
-      headers['Cache-Control']='no-store';
-      headers['Content-Security-Policy']+="; frame-ancestors 'none'";
-      headers['X-Frame-Options']='DENY';
-    }
-    if(callback){
-      headers['Cache-Control']='private, no-store';
-      headers['Content-Security-Policy']="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
-    }else if(url.pathname==='/feishu-editor.html'){
-      headers['Referrer-Policy']='strict-origin-when-cross-origin';
-      headers['Content-Security-Policy']="default-src 'none'; script-src 'self' https://sf1-scmcdn-cn.feishucdn.com/obj/feishu-static/docComponentSdk/lib/1.0.13.js; style-src 'self' 'unsafe-inline'; frame-src https://*.feishu.cn; connect-src https://*.feishu.cn; img-src 'self' data: https://*.feishucdn.com; base-uri 'none'; object-src 'none'; form-action 'none'";
-    }
-    if(digest && !callback){
+    const headers=assetHeaders(url.pathname+url.search,mime);
+    if (immutable) headers['Cache-Control']='private, max-age=31536000, immutable';
+    if(digest && !headers['Cache-Control'].includes('no-store')){
       headers.ETag='W/"'+digest+'"';
       if(encoding)headers.Vary='Accept-Encoding';
       const validators=(request.headers.get('If-None-Match')||'').split(',').map(value=>value.trim().replace(/^W\//,''));

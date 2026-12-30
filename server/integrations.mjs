@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import { readConnection, writeConnection, isConfigAdmin } from './configuration.mjs';
 
 const repoApi = (() => {
@@ -13,6 +14,7 @@ const repoApi = (() => {
   }
   const reply = (data, status = 200) => Response.json(data, {status, headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   async function readJson(source, limit, fromVendor = false) {
+    if (!fromVendor && source.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json') throw new Fault(415,'请使用 JSON 提交仓库信息。');
     const large = () => new Fault(fromVendor ? 413 : 400, fromVendor ? '此文件或目录过大，请到原仓库打开。' : '提交的数据超过大小限制。');
     if (Number(source.headers.get('content-length') || 0) > limit) { await source.body?.cancel(); throw large(); }
     const reader = source.body?.getReader();
@@ -31,7 +33,10 @@ const repoApi = (() => {
     const buf = new Uint8Array(length);
     let offset = 0;
     for (const chunk of chunks) { buf.set(chunk, offset); offset += chunk.length; }
-    try { return JSON.parse(new TextDecoder().decode(buf)); }
+    try {
+      const text = new TextDecoder('utf-8',{fatal:true}).decode(buf);
+      return fromVendor ? JSON.parse(text) : parseRequestJSON(text);
+    }
     catch { throw new Fault(fromVendor ? 502 : 400, fromVendor ? '代码托管平台返回了异常响应。' : '请求格式有误。'); }
   }
   function splitSlug(input, provider) {

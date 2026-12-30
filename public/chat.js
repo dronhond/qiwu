@@ -40,15 +40,21 @@ export function renderChat(host,{user,presence}){
     if(!old || (old.lastMessage?.sequence||0)<=(room.lastMessage?.sequence||0))rooms.set(room.id,room);
   }
   function drawList(){
-    const rows=[...rooms.values()].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))).map(c=>{
-      const last=c.lastMessage;
-      const preview=last?(c.type==='group'?last.senderName+'：':'')+last.text:'暂无消息';
-      return '<li><button type="button" class="chat-row" data-room="'+escape(c.id)+'" aria-current="'+(current?.id===c.id)+'">'+mark(c)+
-        '<span class="chat-row-copy"><span class="chat-row-name"><strong>'+escape(c.name)+'</strong>'+peerStatus(c)+'</span><small>'+escape(preview)+'</small></span></button></li>';
-    }).join('');
-    if(rows!==visibleRows){
+    const rows=[...rooms.values()].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const signature=JSON.stringify([current?.id,rows.map(c=>[c.id,c.name,c.type,c.memberIds,c.lastMessage])]);
+    if(signature!==visibleRows){
       const focused=host.ownerDocument.activeElement?.dataset.room;
-      $('.chat-rows').innerHTML=rows;visibleRows=rows;
+      $('.chat-rows').replaceChildren(...rows.map(c=>{
+        const item=document.createElement('li'), last=c.lastMessage;
+        item.innerHTML='<button type="button" class="chat-row">'+mark(c)+
+          '<span class="chat-row-copy"><span class="chat-row-name"><strong></strong>'+peerStatus(c)+'</span><small></small></span></button>';
+        item.firstElementChild.dataset.room=c.id;
+        item.firstElementChild.setAttribute('aria-current',String(current?.id===c.id));
+        item.querySelector('strong').textContent=c.name;
+        item.querySelector('small').textContent=last?(c.type==='group'?last.senderName+'：':'')+last.text:'暂无消息';
+        return item;
+      }));
+      visibleRows=signature;
       presence?.refresh();
       if(focused)host.querySelector('[data-room="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
     }
@@ -101,11 +107,12 @@ export function renderChat(host,{user,presence}){
     current=s;layout.classList.add('reading');drawList();
     const sub=room.type==='group'?'工作群 · '+room.memberIds.length+' 人':'私聊 '+peerStatus(room);
     thread.innerHTML='<header class="chat-thread-head"><button type="button" class="chat-back icon-button" aria-label="返回会话列表">'+icon('chevron')+'</button>'+
-      mark(room)+'<div><h2 tabindex="-1">'+escape(room.name)+'</h2><p>'+sub+'</p></div></header>'+
+      mark(room)+'<div><h2 tabindex="-1"></h2><p>'+sub+'</p></div></header>'+
       '<div class="chat-log" aria-label="聊天记录" tabindex="0"><button type="button" class="text-button chat-more" data-older hidden>查看更早消息</button>'+
       '<p class="chat-subtle" data-log-note>正在读取消息…</p><ol></ol></div><p data-log-error role="status" class="chat-error"></p>'+
       '<form class="chat-composer"><textarea rows="2" maxlength="2000" data-chat-text aria-label="消息内容" placeholder="输入消息"></textarea>'+
       '<p data-send-error role="alert" class="chat-error"></p><div class="chat-send-line"><small>Ctrl / ⌘ + Enter 发送</small><button type="submit" class="primary-button" data-send disabled>发送</button></div></form>';
+    thread.querySelector('h2').textContent=room.name;
     $('.chat-back').onclick=()=>{
       leaveThread();host.querySelector('[data-room="'+CSS.escape(room.id)+'"]')?.focus();
     };
@@ -122,8 +129,21 @@ export function renderChat(host,{user,presence}){
   }
   function line(m){
     const mine=m.senderId===user.id,date=new Date(m.createdAt);
-    const time=Number.isFinite(+date)?'<time datetime="'+escape(date.toISOString())+'">'+escape(formatter.format(date))+'</time>':'';
-    return '<li class="chat-line'+(mine?' mine':'')+'"><div class="chat-meta"><strong>'+escape(mine?'我':m.senderName)+'</strong>'+time+'</div><p>'+escape(m.text)+'</p></li>';
+    const item=document.createElement('li'), meta=document.createElement('div');
+    item.className=mine?'chat-line mine':'chat-line';
+    meta.className='chat-meta';
+    const sender=document.createElement('strong'), body=document.createElement('p');
+    sender.textContent=mine?'我':m.senderName;
+    body.textContent=m.text;
+    meta.append(sender);
+    if(Number.isFinite(+date)){
+      const time=document.createElement('time');
+      time.dateTime=date.toISOString();
+      time.textContent=formatter.format(date);
+      meta.append(time);
+    }
+    item.append(meta,body);
+    return item;
   }
   async function messages(s,older=false){
     if(current!==s || (older?s.older:s.updating))return;
@@ -141,7 +161,8 @@ export function renderChat(host,{user,presence}){
         const batch=result.messages.filter(m=>older?m.sequence<s.min:m.sequence>s.max);
         if(batch.length){
           const ol=log.querySelector('ol');
-          ol.insertAdjacentHTML(older?'afterbegin':'beforeend',batch.map(line).join(''));
+          if(older)ol.prepend(...batch.map(line));
+          else ol.append(...batch.map(line));
           if(!s.min||older)s.min=batch[0].sequence;
           if(!older)s.max=batch.at(-1).sequence;
         }

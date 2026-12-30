@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import {readConnection,writeConnection,isConfigAdmin,SettingError} from './configuration.mjs';
 
 const root='/api/drives';
@@ -30,7 +31,7 @@ async function form(request,allowed) {
     }
   }finally{reader.releaseLock();}
   let data;
-  try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));}
+  try{data=parseRequestJSON(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));}
   catch{fail(400,'网盘信息格式无效。');}
   if(!data || typeof data!=='object' || Array.isArray(data) || !Object.hasOwn(data,'revision') ||
      Object.keys(data).some(k=>!allowed.includes(k) && k!=='revision'))fail(400,'网盘字段或版本无效，请刷新后重试。');
@@ -48,7 +49,7 @@ function driveEntry(data,previous) {
   const source=field(merged.url,2048,'共享链接');
   let url;
   try{url=new URL(source);}catch{}
-  if(!/^https:\/\//i.test(source)||/[\\\t\r\n]/u.test(source)||!url?.hostname||url.protocol!=='https:'||url.username||url.password||url.href.length>2048)
+  if(!/^https:\/\/[^/]/i.test(source)||/[\\\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(merged.url)||!url?.hostname||url.protocol!=='https:'||url.username||url.password||url.href.length>2048)
     fail(400,'请填写完整的 HTTPS 共享链接，链接中不能包含登录账号或密码。');
   return {id:previous?.id??crypto.randomUUID(),title,url:url.href,kind:merged.kind,
     accessCode:field(merged.accessCode,64,'提取码'),note:field(merged.note,500,'备注')};

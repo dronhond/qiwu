@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import {readConnection,readSetting,writeConnection,SettingError} from './configuration.mjs';
 import {documentAccessMember} from './organization.mjs';
 import {readDocumentCatalog} from './document-folders.mjs';
@@ -12,7 +13,7 @@ const object=v=>v!==null && typeof v==='object' && !Array.isArray(v);
 const hasOnly=(data,fields)=>object(data) && Object.keys(data).every(k=>fields.includes(k));
 const json=(data,status=200,extra={})=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...extra}});
 
-async function jsonBody(request){
+async function jsonBody(request, objectRoot=true){
   if(request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')bad(415,'请使用 JSON。');
   const reader=request.body?.getReader();
   if(!reader)bad(400,'缺少请求正文。');
@@ -26,7 +27,7 @@ async function jsonBody(request){
       bytes.set(value,size);size+=value.length;
     }
   }finally{reader.releaseLock();}
-  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)));}
+  try{return parseRequestJSON(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)),{objectRoot});}
   catch{bad(400,'JSON 格式无效。');}
 }
 function grantKey(accountId){
@@ -250,7 +251,7 @@ export async function documentMcpRoute(request,env,identity,resourceMetadataUrl)
     if(!grant)return denied();
     if(request.method!=='POST')return json({error:'请使用 POST。'},405,{Allow:'POST'});
     let body;
-    try{body=await jsonBody(request);}catch(e){return rpcError(-32700,e.message,e.status);}
+    try{body=await jsonBody(request,false);}catch(e){return rpcError(-32700,e.message,e.status);}
     if(!object(body)||body.jsonrpc!=='2.0'||typeof body.method!=='string'||
       (body.id!==undefined && typeof body.id!=='string' && !Number.isSafeInteger(body.id)))return rpcError(-32600,'Invalid request',400);
     id=body.id??null;

@@ -11,7 +11,7 @@ const services = [
 ];
 
 function shareURL(value) {
-  if (!/^https:\/\//i.test(value) || /[\\\t\r\n]/u.test(value)) return null;
+  if (typeof value !== 'string' || !/^https:\/\/[^/]/i.test(value) || /[\\\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value)) return null;
   try {
     const url = new URL(value);
     return url.hostname && !url.username && !url.password && url.href.length <= 2048 ? url : null;

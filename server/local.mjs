@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { portal } from './portal.mjs';
 import { localSettings } from './local-settings.mjs';
 import { docPublicEndpoint, portalOriginAllowed } from './doc-endpoints.mjs';
+import { httpOptions, HttpInputError, requestURL, requestBody, rejectRequest } from './http-guard.mjs';
+import { assetHeaders } from './http-policy.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = resolve(root, 'public');
@@ -58,19 +60,17 @@ const localBucket = {
   },
   async delete(key) { await rm(dirFor(key),{recursive:true,force:true}); }
 };
-const server = http.createServer(async (req,res) => {
+const server = http.createServer(httpOptions({local:true}),async (req,res) => {
   try {
-    if (!hosts.has(req.headers.host)) { res.writeHead(403).end(); return; }
+    if (!hosts.has(req.headers.host)) return rejectRequest(res,403,'工作台访问域名无效。');
     const origin = 'http://' + req.headers.host;
-    const url = new URL(req.url,origin);
-    if (url.origin !== origin) { res.writeHead(400).end(); return; }
+    const url = requestURL(req,origin);
+    if (url.origin !== origin) return rejectRequest(res,400,'工作台访问域名无效。');
     if (url.pathname.startsWith('/api/') || docPublicEndpoint(url.pathname)) {
-      if (!portalOriginAllowed(req.method,url.pathname,req.headers.origin,origin)) { res.writeHead(403).end(); return; }
-      const options = {method:req.method,headers:req.headers};
-      const deleteHasBody = req.method === 'DELETE' && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding']);
-      if (['PUT','POST','PATCH'].includes(req.method) || deleteHasBody) {
-        Object.assign(options,{body:Readable.toWeb(req),duplex:'half'});
-      }
+      if (!portalOriginAllowed(req.method,url.pathname,req.headers.origin,origin)) return rejectRequest(res,403,'请从当前工作台操作。');
+      const headers=new Headers(req.headers);
+      const body=await requestBody(req,url.pathname,headers,{local:true});
+      const options={method:req.method,headers,body,duplex:'half'};
       let response = await portal(new Request(url,options),{...process.env,...settings,BUCKET:localBucket,QIWU_CLIENT_ADDRESS:req.socket.remoteAddress});
       if (url.pathname === '/api/files' && response.ok) {
         const payload = await response.json();
@@ -81,16 +81,19 @@ const server = http.createServer(async (req,res) => {
       if (response.body) await pipeline(Readable.fromWeb(response.body),res); else res.end();
       return;
     }
-    if (!['GET','HEAD'].includes(req.method)) { res.writeHead(405).end(); return; }
-    const file = resolve(publicDir,'.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
-    if (!file.startsWith(publicDir+sep)) { res.writeHead(403).end(); return; }
+    if (!['GET','HEAD'].includes(req.method)) return rejectRequest(res,405,'不支持此请求方法。');
+    const path=decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+    const file = resolve(publicDir,'.' + path);
+    if (!file.startsWith(publicDir+sep)) return rejectRequest(res,403,'访问路径无效。');
     const info = await stat(file);
-    if (!info.isFile()) { res.writeHead(404).end(); return; }
-    res.writeHead(200,{'Content-Type':mime[extname(file)] || 'application/octet-stream','Content-Length':info.size,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});
+    if (!info.isFile()) return rejectRequest(res,404,'未找到文件。');
+    const type=mime[extname(file)] || 'application/octet-stream';
+    res.writeHead(200,{...assetHeaders(path,type),'Content-Length':info.size,'Cache-Control':'no-store'});
     if (req.method === 'HEAD') res.end(); else await pipeline(createReadStream(file),res);
   } catch (err) {
-    if (!res.headersSent) res.writeHead(err.code === 'ENOENT' ? 404 : 500);
-    res.end();
+    if (err instanceof HttpInputError) return rejectRequest(res,err.status,err.message);
+    if (err.code === 'ENOENT') return rejectRequest(res,404,'未找到文件。');
+    rejectRequest(res,500,'工作台请求失败。');
   }
 });
 server.listen(port,'127.0.0.1',() => console.log('Local: ' + localOrigin));

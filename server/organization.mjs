@@ -1,4 +1,5 @@
 import { readSetting, writeSetting, SettingError } from './configuration.mjs';
+import { parseRequestJSON } from './input.mjs';
 import { requestEmailCode, verifyEmailCode, emailOwner, claimEmail } from './email.mjs';
 
 const directoryKey = 'organization-v1';
@@ -38,8 +39,7 @@ async function payload(request) {
       }
       buffer.set(value,offset); offset += value.length;
     }
-    const data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,offset)));
-    if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+    return parseRequestJSON(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,offset)));
   } catch (error) {
     if (error instanceof SettingError) throw error;
   } finally { reader.releaseLock(); }
@@ -52,7 +52,7 @@ function username(value) {
   return name;
 }
 function label(value,max,title,required) {
-  if (typeof value !== 'string' || value.trim().length > max || /[\u0000-\u001f\u007f]/.test(value) || (required && !value.trim())) invalid(title+'格式无效。');
+  if (typeof value !== 'string' || value.trim().length > max || (required && !value.trim())) invalid(title+'格式无效。');
   return value.trim();
 }
 function strongPassword(value) {
@@ -63,8 +63,19 @@ function grants(value) {
   if (!Array.isArray(value) || value.some(item=>!features.includes(item))) invalid('功能权限无效。');
   return features.filter(item=>value.includes(item));
 }
+// Account fields are single-line text unless their route explicitly accepts
+// another type. Validate before trimming. Passwords remain opaque strings.
+const invalidAccountText = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200B\uFEFF]/u;
 function checkFields(body, allowed) {
-  if (Object.keys(body).some(k=>!allowed.includes(k))) invalid('提交了不支持的账号字段。');
+  for (const [key,value] of Object.entries(body)) {
+    if (!allowed.includes(key)) invalid('提交了不支持的账号字段。');
+    // These have route-specific boolean or array validators.
+    if (['rememberMe','isAdmin','allowDirectJoin','permissions','memberIds'].includes(key)) continue;
+    if (key==='organizationId' && value===null) continue; // Switch to personal space.
+    if (typeof value!=='string') invalid('账号字段类型无效。');
+    if (!['password','newPassword','currentPassword'].includes(key) && invalidAccountText.test(value))
+      invalid('账号信息请使用单行文字，避免控制字符。');
+  }
 }
 function b64(bytes) { return btoa(String.fromCharCode(...new Uint8Array(bytes))); }
 function bytes(text) { return Uint8Array.from(atob(text), c=>c.charCodeAt(0)); }
@@ -299,8 +310,10 @@ function cookie(request,env,value,age) {
 }
 function ticket(request,env) {
   const prefix = cookieName(request,env)+'=';
-  const raw = (request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(prefix));
-  return raw?.slice(prefix.length).match(ticketPattern) || null;
+  const values = (request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(prefix));
+  // The Cookie header does not identify which path or domain supplied each
+  // value. Never select a session based on browser ordering.
+  return values.length===1 ? values[0].slice(prefix.length).match(ticketPattern) : null;
 }
 
 function rememberedLoginDeadline(rememberMe) {
@@ -587,6 +600,7 @@ async function register(request,env) {
   const data=await payload(request);
   checkFields(data,['username','displayName','password','position','email','challengeId','code']);
   const name=username(data.username),displayName=label(data.displayName,64,'显示名称',true);
+  if(Object.hasOwn(data,'position'))label(data.position,32,'岗位',false);
   strongPassword(data.password);
   await throttle(env,'register:'+(env.QIWU_CLIENT_ADDRESS||'shared'),env.QIWU_CLIENT_ADDRESS?25:180,30*60*1000);
   const verified=await verifyEmailCode(env,{email:data.email,challengeId:data.challengeId,code:data.code,purpose:'register'});
@@ -657,8 +671,9 @@ export async function organizationRoutes(request,env) {
     if(path==='email/code'&&method==='POST')return await sendEmailChallenge(request,env);
     if(path==='email/login'&&method==='POST')return await emailLogin(request,env);
     if(path==='login'&&method==='POST'){
-      const data=await payload(request),name=username(data.username);
+      const data=await payload(request);
       checkFields(data,['username','password','rememberMe']);
+      const name=username(data.username);
       const rememberUntil=rememberedLoginDeadline(data.rememberMe);
       await throttle(env,'address:'+(env.QIWU_CLIENT_ADDRESS||'shared'),env.QIWU_CLIENT_ADDRESS?80:360,5*60*1000);
       await throttle(env,'login:'+name,16,10*60*1000);

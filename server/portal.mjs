@@ -1,4 +1,5 @@
 import { api } from './api.mjs';
+import { protectData } from './http-policy.mjs';
 import { organizationRoutes, authenticatedUser } from './organization.mjs';
 import { projectRoutes } from './projects.mjs';
 import { driveRoutes } from './drives.mjs';
@@ -16,6 +17,10 @@ function denied(status, message) {
 }
 
 export async function portal(request, env) {
+  return protectData(await dispatch(request,env));
+}
+
+async function dispatch(request, env) {
   const url = new URL(request.url);
   if(url.pathname==='/api/internal/verification-email') return mailRelayRoute(request,env);
   if (!portalOriginAllowed(request.method,url.pathname,request.headers.get('origin'),url.origin)) {

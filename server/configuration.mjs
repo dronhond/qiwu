@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import { storage } from './storage.mjs';
 
 const settingEncoder = new TextEncoder();
@@ -184,7 +185,7 @@ async function cosForm(request) {
       bytes.set(part.value, length);
       length += part.value.byteLength;
     }
-    const body = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));
+    const body = parseRequestJSON(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
     return body;
   } catch (error) {

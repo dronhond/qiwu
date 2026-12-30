@@ -5,6 +5,7 @@ const allowedMarkup = new Set('h1 h2 h3 h4 h5 h6 p br hr ul ol li strong em b i 
 const blockedMarkup = new Set('script style template iframe frame object embed noscript form input select textarea button svg math canvas video audio source img link meta base'.split(' '));
 
 function validDocumentLink(value) {
+  if (typeof value !== 'string' || !/^https:\/\/docs\.qq\.com\//i.test(value) || /[\\\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value)) return false;
   try {
     const u = new URL(value);
     return u.origin === docUrl && !u.username && !u.password && /^\/doc\/[A-Za-z0-9_-]+\/?$/.test(u.pathname);

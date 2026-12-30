@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 import { readConnection, writeConnection, isConfigAdmin, SettingError } from './configuration.mjs';
 
 const endpoint = 'https://docs.qq.com/api/v6/doc/mcp';
@@ -8,7 +9,7 @@ const reply = (value,status=200) => Response.json(value,{status,headers:noStore}
 
 async function readTextLimited(body,maxBytes) {
   if(!body) return '';
-  const reader=body.getReader(), decoder=new TextDecoder();
+  const reader=body.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
   let bytes=0, text='';
   try {
     for(;;){
@@ -100,7 +101,9 @@ async function withDocumentService(token, operation) {
 
 function documentURL(text) {
   let url;
-  try{url=new URL(text);}catch{}
+  if(typeof text==='string' && /^https:\/\/docs\.qq\.com\//i.test(text) && !/[\\\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(text)){
+    try{url=new URL(text);}catch{}
+  }
   const path=url?.pathname.match(/^\/doc\/([A-Za-z0-9_-]{2,160})\/?$/);
   if(url?.origin!=='https://docs.qq.com'||url.username||url.password||!path)throw new SettingError(400,'请填写 https://docs.qq.com/doc/ 开头的普通在线文档链接。');
   return {id:path[1],url:'https://docs.qq.com/doc/'+path[1]};
@@ -109,8 +112,8 @@ function safeSummary(request,env,items,revision) {
   return {canManage:isConfigAdmin(request,env),revision,documents:items.map(({id,title,url})=>({id,title,url}))};
 }
 async function form(request) {
-  if(!request.headers.get('content-type')?.startsWith('application/json'))throw new SettingError(415,'请提交 JSON 数据。');
-  try{const body=JSON.parse(await readTextLimited(request.body,80*1024));if(body&&typeof body==='object'&&!Array.isArray(body))return body;}
+  if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')throw new SettingError(415,'请提交 JSON 数据。');
+  try{return parseRequestJSON(await readTextLimited(request.body,80*1024));}
   catch(e){if(e instanceof SettingError)throw e;}
   throw new SettingError(400,'输入格式无效，请重试。');
 }

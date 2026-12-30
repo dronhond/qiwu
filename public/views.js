@@ -110,7 +110,8 @@ function updateLibrary(host, state) {
   const result = host.querySelector('[data-v-results]');
   if (matches.length) {
     const visible = matches.slice((state.page - 1) * pageSize, state.page * pageSize);
-    result.innerHTML = '<div class="table-wrap"><table class="file-table"><thead><tr><th>文件名称</th><th>类型</th><th>大小</th><th>更新时间</th><th aria-label="文件操作"></th></tr></thead><tbody>' + ctx.rows(visible) + '</tbody></table></div>';
+    result.innerHTML = '<div class="table-wrap"><table class="file-table"><thead><tr><th>文件名称</th><th>类型</th><th>大小</th><th>更新时间</th><th aria-label="文件操作"></th></tr></thead><tbody></tbody></table></div>';
+    result.querySelector('tbody').append(ctx.rows(visible));
   } else if (ctx.backend === 'loading') {
     result.innerHTML = emptyState('folder', '正在读取文件…', '');
   } else if (useDrives) {

@@ -1,3 +1,4 @@
+import { parseRequestJSON } from './input.mjs';
 // Both the private Site and the local server call this module after access checks.
 const PAGE_SIZE = 500
 const UPLOAD_LIMIT = 95 * 1024 * 1024
@@ -142,7 +143,7 @@ async function fetchObjectStore(url, method, key, headers, options, cos) {
 async function cosErrorBody(response) {
   const reader = response.body?.getReader()
   if (!reader) return ""
-  const decoder = new TextDecoder()
+  const decoder = new TextDecoder('utf-8',{fatal:true})
   let remaining = 16 * 1024, text = ""
   try {
     while (remaining > 0) {
@@ -315,7 +316,7 @@ export async function jsonBody(request, maxBytes) {
   if (Number(request.headers.get("content-length")) > maxBytes) throw new ApiError(413, "请求数据过大。")
   const reader = request.body?.getReader()
   if (!reader) throw new ApiError(400, "缺少请求参数。")
-  const decoder = new TextDecoder()
+  const decoder = new TextDecoder('utf-8',{fatal:true})
   let input = "", size = 0
   for (;;) {
     const {done, value} = await reader.read()
@@ -325,9 +326,10 @@ export async function jsonBody(request, maxBytes) {
       await reader.cancel()
       throw new ApiError(413, "请求数据过大。")
     }
-    input += decoder.decode(value, {stream:true})
+    try { input += decoder.decode(value, {stream:true}) }
+    catch { void reader.cancel().catch(()=>{}); throw new ApiError(400, "请求必须使用 UTF-8。") }
   }
-  try { return JSON.parse(input + decoder.decode()) } catch { throw new ApiError(400, "请求必须包含有效的 JSON。") }
+  try { return parseRequestJSON(input + decoder.decode()) } catch { throw new ApiError(400, "请求必须包含有效的 JSON。") }
 }
 
 function validatePart(id, number) {
