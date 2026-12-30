@@ -3,32 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#262235">
-  <meta name="description" content="栖物团队工作台，按组织管理项目文件、代码仓库、云文档和成员。">
-  <title>栖物 Qiwu</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23262235'/%3E%3Cpath d='m6 15 14-7 14 7-14 7z' fill='%23e0d3fc'/%3E%3Cpath d='m6 20 4-2 10 5 10-5 4 2-14 7z' fill='%23c3a7fc'/%3E%3Cpath d='m6 26 4-2 10 5 10-5 4 2-14 7z' fill='%239b84d6'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="栖物是团队协作工作台，把云文档、项目管理、文件库和团队聊天放在一起。">
+  <title>栖物 Qiwu · 团队协作工作台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Cpath%20fill%3D%22%23315cf6%22%20d%3D%22M3%2023.5%2017.6%2016a5.3%205.3%200%200%201%204.8%200L37%2023.5q2%201.1%200%202.3l-14.6%208a5%205%200%200%201-4.8%200L3%2025.8q-2-1.2%200-2.3Z%22%2F%3E%3Cpath%20fill%3D%22%23153fc7%22%20d%3D%22m4.5%2022.7%2013-6.7a5.3%205.3%200%200%201%205%200l13%206.7-13%207a5.2%205.2%200%200%201-5%200Z%22%2F%3E%3Cpath%20fill%3D%22%236698ff%22%20d%3D%22M3%2013.5%2017.6%206a5.3%205.3%200%200%201%204.8%200L37%2013.5q2%201.1%200%202.3l-14.6%208a5%205%200%200%201-4.8%200L3%2015.8q-2-1.2%200-2.3Z%22%2F%3E%3Cpath%20d%3D%22m3%2015.8%2014.6%208a5%205%200%200%200%204.8%200l14.6-8q2-1.2%200-2.3L30.5%2010%205.8%2015.3q-2.4.5-3.8-.7%200%20.7%201%201.2Z%22%20fill%3D%22%234071ff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./views.css">
-  <link rel="stylesheet" href="./details.css">
-  <link rel="stylesheet" href="./connections.css">
-  <link rel="stylesheet" href="./documents.css">
-  <link rel="stylesheet" href="./workspace-documents.css">
-  <link rel="stylesheet" href="./document-outline.css">
-  <link rel="stylesheet" href="./text-edit-actions.css">
-  <link rel="stylesheet" href="./document-collaboration.css">
-  <link rel="stylesheet" href="./chatgpt-connection.css">
-  <link rel="stylesheet" href="./ask-chatgpt.css">
-  <link rel="stylesheet" href="./feishu-documents.css">
-  <link rel="stylesheet" href="./document-folders.css">
-  <link rel="stylesheet" href="./drives.css">
   <link rel="stylesheet" href="./organization.css">
-  <link rel="stylesheet" href="./projects.css">
-  <link rel="stylesheet" href="./chat.css">
-  <link rel="stylesheet" href="./motion.css">
-  <script type="module" src="./app.js"></script>
+  <template id="workspace-styles">
+    <link rel="stylesheet" href="./views.css">
+    <link rel="stylesheet" href="./details.css">
+    <link rel="stylesheet" href="./connections.css">
+    <link rel="stylesheet" href="./documents.css">
+    <link rel="stylesheet" href="./workspace-documents.css">
+    <link rel="stylesheet" href="./document-outline.css">
+    <link rel="stylesheet" href="./text-edit-actions.css">
+    <link rel="stylesheet" href="./document-collaboration.css">
+    <link rel="stylesheet" href="./chatgpt-connection.css">
+    <link rel="stylesheet" href="./ask-chatgpt.css">
+    <link rel="stylesheet" href="./feishu-documents.css">
+    <link rel="stylesheet" href="./document-folders.css">
+    <link rel="stylesheet" href="./drives.css">
+    <link rel="stylesheet" href="./projects.css">
+    <link rel="stylesheet" href="./chat.css">
+    <link rel="stylesheet" href="./motion.css">
+    <link rel="stylesheet" href="./studio.css">
+  </template>
+  <link rel="stylesheet" href="./welcome.css">
+  <script type="module" src="./entry.js"></script>
 </head>
 <body>
   <svg class="symbol-bank" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-qiwu" viewBox="0 0 40 40"><path fill="#315cf6" d="M3 23.5 17.6 16a5.3 5.3 0 0 1 4.8 0L37 23.5q2 1.1 0 2.3l-14.6 8a5 5 0 0 1-4.8 0L3 25.8q-2-1.2 0-2.3Z"/><path fill="#153fc7" d="m4.5 22.7 13-6.7a5.3 5.3 0 0 1 5 0l13 6.7-13 7a5.2 5.2 0 0 1-5 0Z"/><path fill="#6698ff" d="M3 13.5 17.6 6a5.3 5.3 0 0 1 4.8 0L37 13.5q2 1.1 0 2.3l-14.6 8a5 5 0 0 1-4.8 0L3 15.8q-2-1.2 0-2.3Z"/><path d="m3 15.8 14.6 8a5 5 0 0 0 4.8 0l14.6-8q2-1.2 0-2.3L30.5 10 5.8 15.3q-2.4.5-3.8-.7 0 .7 1 1.2Z" fill="#4071ff"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-14-4 18"/></symbol>
     <symbol id="i-codex" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="4"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/></symbol>
@@ -64,13 +69,14 @@
     <symbol id="i-sidebar-toggle" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M9 4v16"/><path class="sidebar-arrow" d="m16.5 9-3 3 3 3"/></symbol>
   </svg>
 
+  <div id="welcome" hidden></div>
   <section id="org-gate" class="org-gate" aria-label="组织账号"><p role="status">正在读取账号…</p></section>
   <div id="authenticated-workspace" hidden>
   <a class="skip-link" href="#main-content">跳至工作区</a>
   <button id="nav-scrim" data-action="close-menu" class="nav-scrim" aria-label="关闭导航" tabindex="-1"></button>
   <aside class="sidebar" id="app-sidebar" aria-label="工作区导航">
     <div class="brand">
-      <svg class="brand-mark" viewBox="0 0 42 42" fill="none" aria-hidden="true"><path d="m2 12 18.5-9L39 12l-18.5 9z" fill="#f7f3ff"/><path d="m2 18.5 4.3-2.1 14.2 6.9 14.2-6.9 4.3 2.1-18.5 9z" fill="#d0b9fc"/><path d="m2 25 4.3-2.1 14.2 6.9 14.2-6.9L39 25l-18.5 9z" fill="#b09bcf"/></svg>
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#i-qiwu"/></svg>
       <div><strong>栖物 <span>Qiwu</span></strong><small id="brand-workspace">团队工作台</small></div>
       <button type="button" class="nav-close icon-button" data-action="close-menu" aria-label="关闭导航"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
@@ -87,6 +93,7 @@
       <button type="button" data-view="doc-access" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-assistant"/></svg><span>ChatGPT</span></button>
       <button type="button" data-view="codex-access" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-codex"/></svg><span>Codex</span></button>
       <p class="nav-label next">组织与账号</p>
+      <button type="button" data-view="organizations" class="nav-link"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg><span>我的组织</span></button>
       <button type="button" data-view="members" class="nav-link"><svg class="icon"><use href="#i-roles"/></svg><span>组织成员</span></button>
       <button type="button" data-view="settings" class="nav-link"><svg class="icon"><use href="#i-settings"/></svg><span>存储设置</span></button>
     </nav>
@@ -111,25 +118,23 @@
     <header class="topbar">
       <button type="button" data-action="menu" class="mobile-menu icon-button" aria-label="打开导航" aria-controls="app-sidebar" aria-expanded="false"><svg class="icon"><use href="#i-menu"/></svg></button>
       <button type="button" id="sidebar-toggle" class="icon-button" aria-label="折叠侧边栏" title="折叠侧边栏" aria-expanded="true" aria-controls="app-sidebar"><svg class="icon" aria-hidden="true"><use href="#i-sidebar-toggle"/></svg></button>
-      <div class="breadcrumb"><span id="workspace-name">栖物</span><span class="breadcrumb-slash">/</span><b id="breadcrumb-current">工作台</b></div>
+      <div class="breadcrumb"><span id="workspace-name">栖物</span><svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg><b id="breadcrumb-current" aria-current="page">工作台</b></div>
       <div class="topbar-right"><time id="current-date"></time><small id="demo-indicator" hidden>本机试用</small><button type="button" data-view="account" aria-label="我的账号" title="我的账号" class="avatar"></button></div>
     </header>
     <main id="main-content" tabindex="-1">
       <div id="dashboard">
-        <section class="hero" aria-labelledby="hero-title">
-          <div class="hero-art" aria-hidden="true"><img src="./hero.webp" alt="" fetchpriority="high"></div>
-          <div class="hero-copy">
-            <h1 id="hero-title">工作台</h1><p>在这里管理项目文件、代码和文档。</p>
-          </div>
-        </section>
-        <div id="workspace-shortcuts" class="workspace-shortcuts"></div>
+        <header class="studio-heading">
+          <h1 id="hero-title">工作台</h1>
+          <div id="workspace-shortcuts" class="workspace-shortcuts"></div>
+        </header>
         <section class="panel org-panel" id="drive-home" hidden>
-          <h2>团队网盘</h2><p class="org-subtitle">在这里找到团队共享的文件和文件夹。上传与下载由对应网盘处理。</p>
-          <button type="button" class="primary-button" data-view="drives">打开团队网盘</button>
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-cloud"/></svg>团队网盘</h2>
+          <p class="org-subtitle">查看团队共享的文件和文件夹。打开相应网盘即可上传或下载。</p>
+          <button type="button" class="primary-button" data-view="drives">打开团队网盘<svg class="icon small" aria-hidden="true"><use href="#i-chevron"/></svg></button>
         </section>
         <div class="overview-row">
           <section class="panel upload-panel" aria-labelledby="upload-title">
-            <div class="panel-head"><h2 id="upload-title"><svg class="icon"><use href="#i-cloud-upload"/></svg>快速上传</h2><button type="button" data-view="transfers" class="text-button">传输记录<svg class="icon small"><use href="#i-chevron"/></svg></button></div>
+            <div class="panel-head"><h2 id="upload-title"><svg class="icon"><use href="#i-upload"/></svg>快速上传</h2><button type="button" data-view="transfers" class="text-button">传输记录<svg class="icon small"><use href="#i-chevron"/></svg></button></div>
             <div id="dropzone" class="dropzone">
               <span class="upload-glyph"><svg class="icon"><use href="#i-cloud-upload"/></svg></span>
               <strong>将文件拖到这里</strong><p id="upload-caption">支持批量上传，也可以从设备中选择文件</p>

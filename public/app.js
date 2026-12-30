@@ -104,7 +104,7 @@ function renderHome() {
   state.files.forEach(f=>parts[kind(f)]++);
   const count=state.files.length;
   const pct1=100*parts.source/count||0, pct2=100*parts.images/count+pct1||0;
-  $('#storage-donut').style.setProperty('--ring',count?'conic-gradient(#9472c8 0 '+pct1+'%,#a8bda7 '+pct1+'% '+pct2+'%,#dfbd92 '+pct2+'% 100%)':'#ece7f4');
+  $('#storage-donut').style.setProperty('--ring',count?'conic-gradient(var(--source-color) 0 '+pct1+'%,var(--image-color) '+pct1+'% '+pct2+'%,var(--other-color) '+pct2+'% 100%)':'var(--line)');
   $('#storage-total').textContent=missing?'—':new Intl.NumberFormat('zh-CN',{notation:'compact'}).format(count);
   for(const k of Object.keys(parts)) $('#legend-'+k).textContent=missing?'—':parts[k].toLocaleString();
   $('#storage-size').textContent=missing?'—':formatSize(state.files.reduce((n,f)=>n+f.size,0));
@@ -244,7 +244,7 @@ function go(view,source) {
   render();window.scrollTo(0,0);
   if(navigatingFromDrawer) $('#main-content').focus({preventScroll:true});
 }
-window.addEventListener('hashchange',()=>{if(ready)go(location.hash.slice(1));else void initialize();});
+window.addEventListener('hashchange',()=>{if(ready)go(location.hash.slice(1));});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && document.body.classList.contains('nav-open')){
     closeMenu();
@@ -483,7 +483,7 @@ async function switchWorkspace(organizationId){
   return true;
 }
 
-function startWorkspace(user) {
+export function startWorkspace(user) {
   if(ready)return;
   if(!demo && (!user || user.mustChangePassword || user.status!=='active'))return;
   profileChanged(user);ready=true;
@@ -498,8 +498,9 @@ function startWorkspace(user) {
   const files=allowed('library');
   $('.overview-row').hidden=!files;
   $('.recent-panel').hidden=!files;
+  const shortcuts={projects:'查看进度、交付与验收',repositories:'浏览和编辑项目代码',documents:'撰写文档、批注与协作',account:'更新资料和账号设置'};
   $('#workspace-shortcuts').innerHTML=['projects','repositories','documents',...(files?[]:['account'])]
-    .filter(allowed).map(v=>'<button type="button" data-view="'+v+'">'+icon({projects:'project',repositories:'code',documents:'file',account:'roles'}[v])+screens[v]+'</button>').join('');
+    .filter(allowed).map(v=>'<button type="button" data-view="'+v+'">'+icon({projects:'project',repositories:'code',documents:'file',account:'roles'}[v])+'<span>'+screens[v]+'<small>'+shortcuts[v]+'</small></span>'+icon('chevron')+'</button>').join('');
   $('#org-gate').hidden=true;
   $('#authenticated-workspace').hidden=false;
   const linkedDocument=!demo && new URLSearchParams(location.search).has('document');
@@ -508,29 +509,6 @@ function startWorkspace(user) {
   if(files) void refresh();
 }
 
-function enterAfterLogin(user) {
-  if(['','#account','#organizations'].includes(location.hash))history.replaceState(null,'','#'+(user.activeOrganization?'dashboard':'organizations'));
-  startWorkspace(user);
-}
-let initialization=0;
-async function initialize() {
-  const attempt=++initialization;
-  if(demo){startWorkspace(null);return;}
-  const gate=$('#org-gate');
-  try {
-    const {user}=await organization.request('session');
-    if(attempt!==initialization || ready)return;
-    if(user && !user.mustChangePassword && user.status==='active') startWorkspace(user);
-    else if(!user && location.hash.startsWith('#invite=')){
-      void invitations.show(gate,{token:location.hash.slice(8),user:null,request:organization.request,
-        onLogin:()=>organization.gate(gate,null,enterAfterLogin),onExit:()=>{history.replaceState(null,'',location.pathname+location.search);organization.gate(gate,null,enterAfterLogin);}});
-    }else organization.gate(gate,user,enterAfterLogin);
-  }catch(error){
-    gate.innerHTML='<div class="org-auth"><h1>暂时无法进入工作台</h1><p></p><button type="button" class="secondary-button">重试</button></div>';
-    gate.querySelector('p').textContent=error.message;
-    gate.querySelector('button').onclick=initialize;
-  }
-}
 if(!demo) {
   window.addEventListener('storage',e=>{if(e.key==='qiwu.org.session-event')void verifyContext();});
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
@@ -552,4 +530,3 @@ if(!demo) {
 const refreshSwitcher=bindWorkspaceSwitcher({getUser:()=>account,onSwitch:switchWorkspace,onManage:()=>go('organizations')});
 const fileActions=demo?null:cosFileActions({contextScope,getState:()=>state,isAdmin:()=>Boolean(account?.isAdmin),dialog,openDialog,toast,render,refresh});
 initSidebar();
-void initialize();

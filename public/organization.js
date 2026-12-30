@@ -66,7 +66,7 @@ function signalSession() {
   try{localStorage.setItem('qiwu.org.session-event',crypto.randomUUID());}catch{}
 }
 async function logout() {
-  await request('logout','POST',{});signalSession();location.reload();
+  await request('logout','POST',{});signalSession();history.replaceState(null,'',location.pathname);location.reload();
 }
 // Keep a delivery receipt in this page only so a user can return to the form and enter the code from their inbox.
 const emailDeliveries=new Map();
@@ -118,8 +118,8 @@ export function connectEmail(form,purpose) {
     return {...data,email:destination,challengeId:receipt.id};
   };
 }
-function gate(host,user,onReady,message='') {
-  let mode=user?.mustChangePassword?'password':'login';
+function gate(host,user,onReady,message='',{registerInitially=false,onHome,onSwitchMode}={}) {
+  let mode=user?.mustChangePassword?'password':registerInitially?'register':'login';
   function draw(rememberMe=false) {
     const register=mode==='register', password=mode==='password', emailCode=mode==='emailCode';
     const isLogin=mode==='login'||emailCode;
@@ -129,9 +129,11 @@ function gate(host,user,onReady,message='') {
     const fields=password?passFields():emailCode?emailFields():register?nameInput()+displayInput('')+passInput('password','密码')+emailFields():nameInput()+passInput('password','密码',true);
     const tabs=register||password?'':'<div class="org-login-tabs" role="group" aria-label="登录方式"><button type="button" data-login="login" aria-pressed="'+!emailCode+'">密码登录</button><button type="button" data-login="emailCode" aria-pressed="'+emailCode+'">邮箱验证码登录</button></div>';
     const remember=isLogin?'<label class="org-remember"><input type="checkbox" name="rememberMe" autocomplete="off">30 天内自动登录</label>':'';
-    host.innerHTML='<div class="org-auth"><div class="org-auth-brand"><span class="org-monogram">栖</span><strong>栖物 Qiwu</strong></div>'+
+    const back=onHome&&!password?'<button type="button" data-back-home>返回首页</button>':'';
+    host.innerHTML='<div class="org-auth"><div class="org-auth-brand"><svg width="34" height="34" aria-hidden="true"><use href="#i-qiwu"/></svg><strong>栖物</strong>'+back+'</div>'+
       '<h1>'+title+'</h1><p class="org-subtitle">'+extra+'</p>'+tabs+'<form class="org-form">'+fields+remember+notice+submit(password?'保存新密码':register?'创建账号':'登录')+'</form>'+
       '<button class="org-switch" type="button" data-mode>'+(password?'退出账号':register?'已有账号，去登录':'注册新账号')+'</button></div>';
+    if(back)host.querySelector('[data-back-home]').onclick=onHome;
     const form=host.querySelector('form');
     if(isLogin)form.elements.rememberMe.checked=rememberMe;
     const verified=register||emailCode?connectEmail(form,register?'register':'login'):null;
@@ -139,7 +141,7 @@ function gate(host,user,onReady,message='') {
     form.querySelector('[data-org-notice]').textContent=message;message='';
     host.querySelector('[data-mode]').onclick=async()=>{
       if(password){try{await logout();}catch(e){form.querySelector('[data-org-notice]').textContent=e.message;}return;}
-      mode=register?'login':'register';draw();
+      mode=register?'login':'register';onSwitchMode?.(mode);draw();
     };
     formAction(form,async data=>{
       if(isLogin)data.rememberMe=form.elements.rememberMe.checked;
