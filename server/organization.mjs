@@ -1,6 +1,7 @@
 import { readSetting, writeSetting, SettingError } from './configuration.mjs';
 import { parseRequestJSON } from './input.mjs';
-import { requestEmailCode, verifyEmailCode, emailOwner, claimEmail } from './email.mjs';
+import { requestEmailCode, verifyEmailCode, emailOwner, claimEmail, mailboxLimitKey } from './email.mjs';
+import { clientAddress } from './client-address.mjs';
 
 const directoryKey = 'organization-v1';
 const defaultPermissions = ['files', 'repositories', 'documents'];
@@ -18,6 +19,7 @@ function invalid(message, status = 400) { throw new SettingError(status, message
 function reply(data, status = 200, cookie) {
   const headers = { 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff', 'Vary':'Cookie' };
   if (cookie) headers['Set-Cookie'] = cookie;
+  if (status===429 && Number.isSafeInteger(data.retryAfter)) headers['Retry-After']=String(data.retryAfter);
   return Response.json(data, {status, headers});
 }
 
@@ -288,7 +290,10 @@ async function throttle(env,subject,limit,windowMs) {
     const counters = (value || []).filter(row=>row.until>now);
     const id = b64(hash);
     const row = counters.find(item=>item.id===id);
-    if (row && row.count>=limit) invalid('尝试过于频繁，请稍后再试。',429);
+    if (row && row.count>=limit) {
+      const retryAfter=Math.max(1,Math.ceil((row.until-now)/1000));
+      throw Object.assign(new SettingError(429,'尝试过于频繁，请稍后再试。'),{retryAfter});
+    }
     if (row) row.count++;
     else counters.push({id,count:1,until:now+windowMs});
     return counters;
@@ -602,7 +607,9 @@ async function register(request,env) {
   const name=username(data.username),displayName=label(data.displayName,64,'显示名称',true);
   if(Object.hasOwn(data,'position'))label(data.position,32,'岗位',false);
   strongPassword(data.password);
-  await throttle(env,'register:'+(env.QIWU_CLIENT_ADDRESS||'shared'),env.QIWU_CLIENT_ADDRESS?25:180,30*60*1000);
+  const address=clientAddress(env.QIWU_CLIENT_ADDRESS);
+  const subject=address ? 'register:'+address : 'register-mail:'+await mailboxLimitKey(env,data.email);
+  await throttle(env,subject,25,30*60*1000);
   const verified=await verifyEmailCode(env,{email:data.email,challengeId:data.challengeId,code:data.code,purpose:'register'});
   const unavailable='无法使用这组注册信息，请尝试登录或更换信息。';
   if(name==='admin'||await byName(env,name)||await emailOwner(env,verified.emailKey))invalid(unavailable,409);
@@ -675,7 +682,8 @@ export async function organizationRoutes(request,env) {
       checkFields(data,['username','password','rememberMe']);
       const name=username(data.username);
       const rememberUntil=rememberedLoginDeadline(data.rememberMe);
-      await throttle(env,'address:'+(env.QIWU_CLIENT_ADDRESS||'shared'),env.QIWU_CLIENT_ADDRESS?80:360,5*60*1000);
+      const address=clientAddress(env.QIWU_CLIENT_ADDRESS);
+      if(address)await throttle(env,'address:'+address,80,5*60*1000);
       await throttle(env,'login:'+name,16,10*60*1000);
       const account=await byName(env,name);
       if(!await matches(data.password,account?.verifier))invalid('登录名或密码不正确。',401);

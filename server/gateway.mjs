@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import worker from '../dist/server/index.js';
 import { localSettings } from './local-settings.mjs';
+import { gatewayAddress } from './client-address.mjs';
 import { docMachineEndpoint, portalOriginAllowed } from './doc-endpoints.mjs';
 import { httpOptions, HttpInputError, requestURL, requestBody, rejectRequest } from './http-guard.mjs';
 
@@ -49,7 +50,7 @@ http.createServer(httpOptions(),async (req, res) => {
     }
     const body=await requestBody(req,url.pathname,headers);
     const result = await worker.fetch(new Request(url, { method: req.method, headers, body }), {
-      ...env,QIWU_CLIENT_ADDRESS:req.headers['x-qiwu-client'] || req.socket.remoteAddress
+      ...env,QIWU_CLIENT_ADDRESS:gatewayAddress(req.socket.remoteAddress,req.headers)
     });
     res.writeHead(result.status, Object.fromEntries(result.headers));
     if (result.body) await pipeline(Readable.fromWeb(result.body), res);

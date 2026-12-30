@@ -1,4 +1,5 @@
 import { portal } from './portal.mjs';
+import { workerAddress } from './client-address.mjs';
 import { assetHeaders, protectData } from './http-policy.mjs';
 import { assets } from './assets.mjs';
 import { relaySender } from './mail-relay.mjs';
@@ -37,9 +38,11 @@ export default {
     if (url.pathname.startsWith('/api/') || docPublicEndpoint(url.pathname)) {
       // Sites enforces its private audience at dispatch. Both deployment modes
       // independently require a verified organization session for business APIs.
-      if(!env.QIWU_SEND_MAIL && url.pathname.startsWith('/api/org/')) {
-        const send=relaySender(env);
-        if(send) return portal(request,{...env,QIWU_SEND_MAIL:send,QIWU_RELAY_SENDER:true});
+      if(url.pathname.startsWith('/api/org/')) {
+        const scoped={...env,QIWU_CLIENT_ADDRESS:workerAddress(request,env)};
+        const send=!env.QIWU_SEND_MAIL && relaySender(env);
+        if(send) Object.assign(scoped,{QIWU_SEND_MAIL:send,QIWU_RELAY_SENDER:true});
+        return portal(request,scoped);
       }
       return portal(request, env);
     }

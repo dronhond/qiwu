@@ -11,6 +11,7 @@ import { localSettings } from './local-settings.mjs';
 import { docPublicEndpoint, portalOriginAllowed } from './doc-endpoints.mjs';
 import { httpOptions, HttpInputError, requestURL, requestBody, rejectRequest } from './http-guard.mjs';
 import { assetHeaders } from './http-policy.mjs';
+import { clientAddress } from './client-address.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = resolve(root, 'public');
@@ -71,7 +72,7 @@ const server = http.createServer(httpOptions({local:true}),async (req,res) => {
       const headers=new Headers(req.headers);
       const body=await requestBody(req,url.pathname,headers,{local:true});
       const options={method:req.method,headers,body,duplex:'half'};
-      let response = await portal(new Request(url,options),{...process.env,...settings,BUCKET:localBucket,QIWU_CLIENT_ADDRESS:req.socket.remoteAddress});
+      let response = await portal(new Request(url,options),{...process.env,...settings,BUCKET:localBucket,QIWU_CLIENT_ADDRESS:clientAddress(req.socket.remoteAddress)});
       if (url.pathname === '/api/files' && response.ok) {
         const payload = await response.json();
         if(payload.backend === 'r2') payload.backend = 'local';

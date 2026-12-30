@@ -1,6 +1,7 @@
 import {readSetting, writeSetting, SettingError} from './configuration.mjs';
 import {hex, hmac} from './storage.mjs';
 import {sendEmailCode, emailReady} from './email-provider.mjs';
+import {clientAddress} from './client-address.mjs';
 
 const lifetime = 300_000;
 const cooldown = 60_000;
@@ -53,6 +54,9 @@ async function privateHash(env, kind, value) {
 async function emailIndexKey(env, email) {
   return (await privateHash(env,'email',email)).slice(0,48);
 }
+export async function mailboxLimitKey(env, input) {
+  return emailIndexKey(env,canonicalEmail(input));
+}
 function freshCode() {
   const values=new Uint32Array(1);
   const range=Math.floor(0x100000000/1_000_000)*1_000_000;
@@ -66,14 +70,16 @@ function nextSendAt(used,emailKey,ip,now) {
     const times=entries.map(r=>r[0]).sort((a,b)=>a-b);
     return times[times.length-limit]+period;
   }
-  const emails=used.filter(r=>r[1]===emailKey),ips=used.filter(r=>r[2]===ip);
+  // Missing addresses are not an identity. Such reservations still count
+  // against the recipient cooldown, daily mailbox quota and provider budget.
+  const emails=used.filter(r=>r[1]===emailKey),ips=ip ? used.filter(r=>r[2]===ip) : [];
   return Math.max(windowEnd(used,200,day),windowEnd(emails,10,day),windowEnd(emails,1,cooldown),
     windowEnd(ips,30,day),windowEnd(ips.filter(r=>r[0]>now-600_000),10,600_000));
 }
 
 async function reserveSend(env, emailKey) {
-  const address=String(env.QIWU_CLIENT_ADDRESS || 'shared');
-  const ip=(await privateHash(env,'address',address)).slice(0,32);
+  const address=clientAddress(env.QIWU_CLIENT_ADDRESS);
+  const ip=address ? (await privateHash(env,'address',address)).slice(0,32) : null;
   // One encrypted rolling ledger bounds the charge for all application instances.
   // Reserve before calling the provider, including when its acknowledgement is lost.
   for (let attempt=0; attempt<8; attempt++) {

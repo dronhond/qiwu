@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {requestEmailCode, verifyEmailCode, claimEmail, emailOwner} from '../server/email.mjs';
-import {readSetting} from '../server/configuration.mjs';
+import {readSetting,writeSetting} from '../server/configuration.mjs';
 
 function fixture(t) {
   const records=new Map(), outbox=[];
@@ -119,16 +119,32 @@ test('send quotas are atomic across purposes, IPs, and the entire deployment',as
   assert.equal(race.find(r=>r.status==='rejected').reason.retryAfter,60);
   assert.equal(f.outbox.length,1);
   for (let i=1;i<=10;i++) {
-    await requestEmailCode({...f.env,QIWU_CLIENT_ADDRESS:'rate-test'},{email:'u'+i+'@example.test',purpose:'login'});
+    await requestEmailCode({...f.env,QIWU_CLIENT_ADDRESS:'192.0.2.31'},{email:'u'+i+'@example.test',purpose:'login'});
   }
-  await assert.rejects(requestEmailCode({...f.env,QIWU_CLIENT_ADDRESS:'rate-test'},{email:'blocked@example.test',purpose:'login'}),{status:429,retryAfter:600});
+  await assert.rejects(requestEmailCode({...f.env,QIWU_CLIENT_ADDRESS:'192.0.2.31'},{email:'blocked@example.test',purpose:'login'}),{status:429,retryAfter:600});
   for (let i=f.outbox.length;i<200;i++) {
-    await requestEmailCode({...f.env,QIWU_CLIENT_ADDRESS:'other-'+i},{email:'bulk'+i+'@example.test',purpose:'register'});
+    await requestEmailCode({...f.env,QIWU_CLIENT_ADDRESS:'198.51.100.'+i},{email:'bulk'+i+'@example.test',purpose:'register'});
   }
   assert.equal(f.outbox.length,200);
-  await assert.rejects(requestEmailCode({...f.env,QIWU_CLIENT_ADDRESS:'new-address'},{email:'again@example.test',purpose:'register'}),{status:429,retryAfter:86400});
+  await assert.rejects(requestEmailCode({...f.env,QIWU_CLIENT_ADDRESS:'203.0.113.3'},{email:'again@example.test',purpose:'register'}),{status:429,retryAfter:86400});
   f.advance(86_400_001);
   await requestEmailCode(f.env,first);
+});
+
+test('unknown addresses share no IP quota, but still consume mailbox and deployment budgets',async t=>{
+  const f=fixture(t),env={...f.env,QIWU_CLIENT_ADDRESS:undefined};
+  const key='mail-send-budget',now=Date.now();
+  const prior=Array.from({length:198},(_,i)=>[now,'other-'+i,null]);
+  await writeSetting(env,key,prior,null);
+  await requestEmailCode(env,{email:'artist@example.test',purpose:'register'});
+  await assert.rejects(requestEmailCode({...env,QIWU_CLIENT_ADDRESS:'::1'},
+    {email:'Artist@EXAMPLE.test',purpose:'login'}),{status:429,retryAfter:60});
+  await requestEmailCode({...env,QIWU_CLIENT_ADDRESS:'127.0.0.1'},{email:'another@example.test',purpose:'login'});
+  const {value}=await readSetting(env,key);
+  assert.equal(value.length,200);
+  assert.ok(value.every(row=>row[2]===null));
+  await assert.rejects(requestEmailCode(f.env,{email:'next@example.test',purpose:'register'}),{status:429,retryAfter:86400});
+  assert.equal(f.outbox.length,2);
 });
 
 test('email validation and per-mailbox retry limits apply before transmission',async t=>{
